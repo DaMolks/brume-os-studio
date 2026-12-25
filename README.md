@@ -1,0 +1,28 @@
+# Brume OS Studio
+
+Atelier local de création, de construction et de validation de systèmes Linux, avec une interface pixel art et une orchestration par agents spécialisés.
+
+## Intention
+
+Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le harness doit aider à cadrer le projet, transformer les exigences en tâches vérifiables, construire et tester en VM, puis préparer une candidate que l’utilisateur valide avant toute publication.
+
+## Principes fixés
+
+- L’interface pixel art est une caractéristique centrale et obligatoire, pas une couche décorative.
+- Le cadrage classe chaque besoin comme obligatoire, souhaité ou facultatif. Chaque besoin obligatoire reçoit un critère d’acceptation vérifiable.
+- Les agents spécialisés sont routés par compétences; un vérificateur indépendant contrôle leurs résultats.
+- L’agent dispose d’une VM de test dédiée; l’utilisateur dispose d’une VM distincte pour essayer la candidate.
+- Tous les critères obligatoires doivent réussir avant la sortie V0. Les tests graphiques interactifs doivent être accompagnés de preuves.
+- Les fournisseurs et modèles disponibles sont configurables dans l’interface par rôle, avec une chaîne de secours par agent.
+- Une candidate n’est publiée qu’après validation explicite de l’utilisateur.
+
+## État
+
+Dépôt initial créé. La stack et les capacités d’intégration Hermes restent à vérifier avant de figer l’architecture. Le suivi des décisions et des points ouverts se trouve dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et [`docs/DELIVERY.md`](docs/DELIVERY.md).
+
+## Documents
+
+- [`docs/PRODUCT.md`](docs/PRODUCT.md) — vision, périmètre et exigences V0
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — principes, composants envisagés et décisions ouvertes
+- [`docs/DELIVERY.md`](docs/DELIVERY.md) — ordre de réalisation et critères de validation
+- [`AGENTS.md`](AGENTS.md) — règles de travail pour les agents et contributeurs

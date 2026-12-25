@@ -1,0 +1,27 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# JavaScript tooling (when selected)
+node_modules/
+dist/
+coverage/
+
+# Local state and build outputs
+*.sqlite
+*.sqlite3
+*.db
+*.iso
+*.qcow2
+*.vdi
+*.vmdk
+artifacts/
