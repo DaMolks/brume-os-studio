@@ -5,8 +5,8 @@ Ce plan donne un ordre de travail. Il ne verrouille pas de stack avant l’inspe
 ## État actuel
 
 - Fondation du dépôt et documentation initiale poussées sur `main`.
-- Premier vertical slice en cours : cadrage local d’un projet OS, exigences priorisées et critères obligatoires, stockage SQLite, interface pixel art.
-- Providers/modèles, orchestration autonome, builds Arch et pilotage des VMs ne sont pas encore implémentés.
+- Prototype fonctionnel de cadrage local livré : projet Arch, exigences priorisées, critères obligatoires, stockage SQLite; 12 tests passent.
+- Refonte visuelle et équipe pixel art animée à cadrer; providers/modèles, orchestration autonome, builds Arch et pilotage des VMs ne sont pas implémentés.
 
 ## 0. Fondation — terminée
 

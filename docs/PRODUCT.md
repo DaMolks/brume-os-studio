@@ -38,7 +38,8 @@ Ces points décrivent le périmètre visé, pas une preuve de compatibilité sur
 
 ### Interface
 
-- Construire une interface pixel art visible et structurante, avec métaphores visuelles qui illustrent le travail réel.
+- Construire une interface pixel art visible et structurante, animée, représentant une équipe de développement — pas un personnage isolé ni une décoration statique.
+- Ne présenter une animation comme activité réelle que si elle suit un état confirmé; distinguer clairement l’ambiance des états opérationnels.
 - Maintenir une hiérarchie claire et des actions lisibles, sans rendre le pixel art responsable d’une baisse d’accessibilité.
 - Adapter les parcours à l’écran mobile et à l’écran de bureau.
 

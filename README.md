@@ -8,7 +8,7 @@ Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le har
 
 ## Principes fixés
 
-- L’interface pixel art est une caractéristique centrale et obligatoire, pas une couche décorative.
+- L’interface pixel art est centrale et obligatoire; elle représente une équipe de développement animée, pas un sprite décoratif isolé.
 - Le cadrage classe chaque besoin comme obligatoire, souhaité ou facultatif. Chaque besoin obligatoire reçoit un critère d’acceptation vérifiable.
 - Les agents spécialisés sont routés par compétences; un vérificateur indépendant contrôle leurs résultats.
 - L’agent dispose d’une VM de test dédiée; l’utilisateur dispose d’une VM distincte pour essayer la candidate.
@@ -39,4 +39,5 @@ python -m unittest discover -s tests -v
 - [`docs/PRODUCT.md`](docs/PRODUCT.md) — vision, périmètre et exigences V0
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — principes, composants envisagés et décisions ouvertes
 - [`docs/DELIVERY.md`](docs/DELIVERY.md) — ordre de réalisation et critères de validation
+- [`docs/UI_REDESIGN_PROPOSAL.md`](docs/UI_REDESIGN_PROPOSAL.md) — cahier des charges UI proposé, à valider avant redesign
 - [`AGENTS.md`](AGENTS.md) — règles de travail pour les agents et contributeurs
