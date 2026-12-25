@@ -18,7 +18,21 @@ Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le har
 
 ## État
 
-Dépôt initial créé. La stack et les capacités d’intégration Hermes restent à vérifier avant de figer l’architecture. Le suivi des décisions et des points ouverts se trouve dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et [`docs/DELIVERY.md`](docs/DELIVERY.md).
+Dépôt privé créé. Le premier vertical slice est en cours : cadrage local d’un projet OS, exigences priorisées et critères obligatoires, stockage SQLite et interface pixel art. La stack d’orchestration et les capacités Hermes restent à vérifier avant de figer l’architecture.
+
+## Démarrage local de la tranche actuelle
+
+Depuis le dossier du dépôt :
+
+```bash
+python -m src.server
+```
+
+Puis ouvrir `http://127.0.0.1:8765`. Les données sont sauvegardées dans `BrumeOSStudio/state.sqlite3` sous `%LOCALAPPDATA%`, hors du dépôt. Pour exécuter les tests :
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ## Documents
 

@@ -2,10 +2,16 @@
 
 Ce plan donne un ordre de travail. Il ne verrouille pas de stack avant l’inspection des capacités réelles et un essai technique court.
 
-## 0. Fondation — en cours
+## État actuel
+
+- Fondation du dépôt et documentation initiale poussées sur `main`.
+- Premier vertical slice en cours : cadrage local d’un projet OS, exigences priorisées et critères obligatoires, stockage SQLite, interface pixel art.
+- Providers/modèles, orchestration autonome, builds Arch et pilotage des VMs ne sont pas encore implémentés.
+
+## 0. Fondation — terminée
 
 - Dépôt privé du harness créé et synchronisé avec GitHub.
-- Documenter vision, exigences V0, architecture ouverte et règles de contribution.
+- Vision, exigences V0, architecture ouverte et règles de contribution consignées.
 - Garder chaque décision traçable et ne pas commiter de secrets.
 
 ## 1. Découverte technique courte

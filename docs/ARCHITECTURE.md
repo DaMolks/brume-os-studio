@@ -10,6 +10,12 @@
 - Distinguer l’état de l’orchestrateur du dépôt Git de chaque OS. Versionner dans le dépôt OS ses configs, décisions et livrables durables; conserver l’état d’exécution dans un registre exportable/sauvegardable.
 - Produire les ISOs comme artefacts de release, pas comme objets Git suivis.
 
+## Première tranche technique (provisoire)
+
+Le premier parcours de cadrage utilise une page HTML/CSS/JavaScript sans dépendance de build, servie par un petit serveur Python standard; l’état est stocké dans SQLite hors du dépôt. Ce choix permet de tester le flux local Windows sans ajouter de dépendances avant l’étude des capacités d’orchestration. Il ne verrouille ni le moteur d’orchestration durable, ni les adaptateurs VM, ni la forme finale de l’application.
+
+Alternatives différées : une stack web avec dépendances de build (plus structurée pour une grande interface, mais plus coûteuse à installer maintenant) et un moteur d’orchestration externe (à comparer après l’inventaire réel Hermes/VM).
+
 ## Domaines fonctionnels envisagés
 
 1. **Interface de cadrage et de suivi** — parcours guidé, priorités, critères d’acceptation, board visuel, pixels art, blocages et preuves.
