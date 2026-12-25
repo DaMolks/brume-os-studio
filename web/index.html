@@ -4,593 +4,709 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Brume OS Studio — Atelier</title>
+  <title>Brume OS Studio</title>
   <style>
     :root {
       color-scheme: dark;
-      --ink: #e8e4c9;
-      --muted: #9da58a;
-      --forest: #18251f;
-      --forest-2: #22342a;
-      --panel: #26372d;
-      --panel-deep: #101914;
-      --line: #52644d;
-      --lime: #c8d179;
-      --amber: #dbad64;
-      --brick: #b66b4c;
-      --danger: #ed8d7e;
-      --pixel: 4px;
-      font-family: "Lucida Console", "Cascadia Mono", "Courier New", monospace;
-      font-synthesis: none;
-      text-rendering: optimizeLegibility;
-    }
-
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-width: 320px;
-      min-height: 100vh;
+      --bg: #101619;
+      --ink: #eff5f4;
+      --muted: #b2c2c4;
+      --line: #334045;
+      --mint: #87e4c6;
+      --active: #253f3e;
+      --danger: #ffb79f;
+      font: clamp(16px, 1.1vw, 21px)/1.5 "Segoe UI", Arial, sans-serif;
       color: var(--ink);
-      background: var(--forest);
-      font-size: 14px;
-      line-height: 1.55;
+      background: var(--bg);
+      scroll-padding-block: 1rem calc(7rem + env(safe-area-inset-bottom));
+      accent-color: var(--mint);
     }
-    button, input, textarea, select { font: inherit; }
-    button { color: inherit; }
-    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible {
-      outline: 3px solid var(--amber);
-      outline-offset: 3px;
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body, h1, h2, h3, p, figure, fieldset { margin: 0; }
+    body { overflow-wrap: anywhere; }
+    main { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+    section { width: min(91%, 62rem); margin: auto; padding-top: clamp(2rem, 11vh, 6rem); }
+    h1, h2, h3 { font-weight: 600; line-height: 1.18; letter-spacing: -.03em; }
+    h1 { font-size: clamp(1.7rem, 3vw, 2.67rem); }
+    h2 { font-size: 1.55rem; }
+    h3 { font-size: 1.14rem; }
+    p, small, figcaption, .muted { color: var(--muted); }
+    small, figcaption { font-size: .94rem; }
+    p { margin-top: .45rem; }
+    .multiline { white-space: pre-wrap; }
+    .row, .actions, h1 { display: flex; align-items: center; gap: .85rem; }
+    .row { justify-content: space-between; }
+    .actions { flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
+    button, input, select, textarea { font: inherit; color: inherit; min-width: 0; }
+    button, input:not([type=radio],[type=checkbox]), select, textarea {
+      padding: .6rem .95rem; min-height: 44px; border: 1px solid #53656b; border-radius: .6rem;
+      background: #182125; max-width: 100%;
     }
-    .skip-link {
-      position: absolute; left: 12px; top: -60px; z-index: 20;
-      padding: 10px 14px; color: var(--panel-deep); background: var(--lime);
+    button, summary, select { cursor: pointer; }
+    button { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; font-weight: 600; }
+    button:not(:disabled):hover, summary:hover { background-color: #29373c; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .primary { color: #102b27; background: var(--mint); border-color: transparent; padding: .75rem 1.35rem; }
+    .primary:not(:disabled):hover { background: #a4f5dc; }
+    .quiet { background: transparent; border-color: transparent; color: #d3e2e4; }
+    :focus-visible { outline: 3px solid #ffbd8e; outline-offset: 3px; }
+    h1:focus, [role=status]:focus { outline: none; }
+    .icon { width: 1.16em; height: 1.16em; fill: none; stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .logo { width: 1.4em; height: 1.4em; flex: none; }
+    .avatar { width: 2.7rem; height: 2.7rem; flex: none; border-radius: 50%; background: #153e40; }
+    .error { color: var(--danger); }
+    [role=status]:empty { margin: 0; }
+    #dock {
+      position: fixed; bottom: calc(clamp(.65rem, 3.6vh, 1.85rem) + env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%); display: flex; width: min(96%, 28.5rem); gap: .35rem;
+      border: 1px solid #354249; border-radius: 1.15rem; background: #1a2328; padding: .48rem;
+      box-shadow: 0 .4rem 1.4rem #080c0f55;
     }
-    .skip-link:focus { top: 12px; }
-    .app-shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
-    .rail {
-      display: flex; flex-direction: column; gap: 30px;
-      padding: 24px 16px 18px; border-right: 1px solid var(--line);
-      background: #131d17;
-    }
-    .brand { display: flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; }
-    .brand-mark {
-      width: 34px; height: 34px; flex: 0 0 34px; position: relative;
-      border: 4px solid var(--lime); background: var(--forest-2);
-      box-shadow: inset 0 0 0 4px #131d17;
-    }
-    .brand-mark::before, .brand-mark::after { content: ""; position: absolute; background: var(--amber); }
-    .brand-mark::before { width: 8px; height: 8px; left: 5px; top: 5px; }
-    .brand-mark::after { width: 8px; height: 8px; right: 5px; bottom: 5px; }
-    .brand strong { display: block; font-size: 12px; letter-spacing: .08em; }
-    .brand small { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
-    .nav-label, .eyebrow { color: var(--muted); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
-    .nav-list { display: grid; gap: 7px; margin-top: 10px; }
-    .nav-button {
-      width: 100%; text-align: left; padding: 10px 12px; border: 1px solid transparent;
-      background: transparent; cursor: pointer; color: var(--muted);
-    }
-    .nav-button[aria-current="page"] { color: var(--ink); background: var(--forest-2); border-color: var(--line); box-shadow: 4px 4px 0 #0b120e; }
-    .nav-button:hover { color: var(--ink); border-color: var(--line); }
-    .rail-note { margin-top: auto; padding: 12px; border: 1px solid var(--line); background: #1b2a21; }
-    .rail-note strong { display: block; font-size: 11px; color: var(--lime); }
-    .rail-note p { color: var(--muted); font-size: 11px; margin: 7px 0 0; }
-    .rail-foot { color: #788273; font-size: 10px; padding: 0 4px; }
+    #dock button { flex: 1 1 auto; background: transparent; font-weight: 400; color: #c1cdd1; border: none; border-radius: .74rem; }
+    #dock button:hover { color: white; }
+    #dock [aria-current] { background: var(--active); font-weight: 600; color: var(--mint); }
 
-    main { min-width: 0; padding: 24px clamp(16px, 3vw, 42px) 48px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 32px; }
-    .topbar p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-    .local-status { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 11px; }
-    .status-lamp { width: 9px; height: 9px; background: var(--lime); box-shadow: 0 0 0 3px #344733; }
-    .button {
-      min-height: 42px; padding: 10px 14px; border: 2px solid var(--lime); background: var(--lime);
-      color: #182018; cursor: pointer; font-weight: 700; box-shadow: 4px 4px 0 #0b120e;
+    /* Accueil : paysage à plat, fondu dans le fond. */
+    #home { position: relative; isolation: isolate; padding-top: clamp(3rem, 14vh, 7.3rem); }
+    .horizon {
+      position: absolute; z-index: -1; width: 85%; right: -4%; top: 0; pointer-events: none;
+      mask-image: radial-gradient(ellipse 52% 49% at 55% 49%, #000 15%, transparent 98%);
     }
-    .button:hover { background: #d7df94; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #0b120e; }
-    .button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #0b120e; }
-    .button.secondary { color: var(--ink); background: var(--forest-2); border-color: var(--line); }
-    .button.secondary:hover { background: #304437; }
-    .button.quiet { color: var(--muted); background: transparent; border-color: var(--line); box-shadow: none; }
-    .button.danger { color: var(--danger); background: transparent; border-color: #70463e; box-shadow: none; }
-    .button:disabled { opacity: .6; cursor: wait; transform: none; }
-    .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-    h1, h2, h3, p { overflow-wrap: anywhere; }
-    h1 { margin: 4px 0 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -.05em; line-height: 1.1; }
-    h2 { margin: 0; font-size: 18px; }
-    h3 { margin: 0; font-size: 14px; }
-    .lede { max-width: 65ch; color: var(--muted); margin: 10px 0 0; }
-    .workspace-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(290px, .75fr); gap: 18px; align-items: stretch; }
-    .panel { min-width: 0; border: 1px solid var(--line); background: var(--panel); box-shadow: 6px 6px 0 #0b120e; }
-    .scene-panel { display: flex; flex-direction: column; overflow: hidden; }
-    .scene-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; border-bottom: 1px solid var(--line); }
-    .scene-head span:last-child { color: var(--muted); font-size: 10px; }
-    .pixel-stage { padding: clamp(10px, 2vw, 20px); background: #101914; }
-    #atelier-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; border: 4px solid #53634a; background: #263a2d; }
-    .scene-caption { display: flex; justify-content: space-between; gap: 12px; padding: 11px 15px; color: var(--muted); font-size: 11px; }
-    .scene-caption strong { color: var(--lime); font-weight: 500; }
-    .brief-panel { padding: clamp(18px, 2.5vw, 28px); display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
-    .brief-panel h2 { max-width: 18ch; margin-top: 8px; font-size: clamp(22px, 2.5vw, 30px); line-height: 1.22; }
-    .brief-panel p { color: var(--muted); max-width: 48ch; }
-    .brief-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .tiny-note { color: var(--muted); font-size: 10px; }
-    .lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, .55fr); gap: 18px; margin-top: 22px; }
-    .list-panel, .gate-panel { padding: 18px; }
-    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
-    .panel-head p { color: var(--muted); font-size: 11px; margin: 4px 0 0; }
-    .count-chip { color: var(--lime); border: 1px solid var(--line); padding: 4px 8px; font-size: 11px; }
-    .empty-state { min-height: 105px; border: 1px dashed #647158; padding: 18px; display: flex; align-items: center; gap: 14px; color: var(--muted); }
-    .empty-mark { width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid var(--line); background: repeating-linear-gradient(135deg, #293a2d 0 4px, #1d2b22 4px 8px); image-rendering: pixelated; }
-    .empty-state p { margin: 0; }
-    .project-list { display: grid; gap: 9px; }
-    .project-card { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; padding: 12px; background: #1b2a21; border: 1px solid var(--line); }
-    .project-card p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
-    .project-card button { border: 1px solid var(--line); background: transparent; padding: 6px 8px; cursor: pointer; color: var(--lime); }
-    .gate-list { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; }
-    .gate-list li { display: grid; grid-template-columns: 16px 1fr; gap: 9px; color: var(--muted); font-size: 11px; }
-    .gate-list li::before { content: ""; width: 10px; height: 10px; margin-top: 4px; border: 2px solid #71815a; }
-    .gate-list li strong { color: var(--ink); font-weight: 500; }
-    .view { display: none; }
-    .view.active { display: block; }
+    #new-project-button { margin-top: 2.2rem; font-size: 1.08rem; }
+    #project-form { margin-top: 1rem; max-width: 32rem; }
+    .list-title { margin: clamp(2rem, 9vh, 4.8rem) 0 1.1rem; flex-wrap: wrap; }
+    .list-title small, .context { display: flex; align-items: center; gap: .6rem; }
+    .project-row, .setting { border-top: 1px solid var(--line); padding: 1.2rem 0; }
+    .project-row { display: grid; grid-template-columns: auto minmax(0, 1.25fr) minmax(0, 1fr) auto; gap: 1.2rem; align-items: center; }
+    .project-row p { margin: .1rem 0 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+    .project-row:nth-child(3n+2) .avatar { background: #373246; }
+    .project-row:nth-child(3n) .avatar { background: #234052; }
+    #project { width: min(91%, 78rem); padding-top: clamp(2rem, 8vh, 4rem); }
+    #project-info { width: min(100%, 30rem); }
+    #project-info h1 { margin-bottom: .85rem; }
+    #project-info .actions { margin-top: .35rem; }
+    #project-meta { margin-bottom: 1.2rem; }
+    #project-detail { margin-top: 1rem; }
+    figure { position: relative; text-align: center; }
+    figure::before { content: ''; position: absolute; inset: -10% 0; z-index: -1;
+      background: radial-gradient(ellipse, #25515270, transparent 70%); }
+    figure img { width: 100%; display: block; }
+    #project figure { width: 87%; margin: -10rem 0 0 auto; z-index: -1; text-align: right; }
+    #project figcaption { margin-top: -5%; }
+    #project:has(#project-detail:not([hidden])) figure { margin-top: 0; }
+    .setting p { margin-top: .2rem; }
+    #settings h2 { margin: 2.6rem 0 1rem; }
+    .setting { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .setting span { color: var(--mint); flex: none; }
+    .setting .unavailable { color: var(--muted); }
 
-    .form-wrap { max-width: 980px; }
-    .form-panel { padding: clamp(18px, 3vw, 30px); margin-top: 20px; }
-    .form-section { padding: 22px 0; border-top: 1px solid var(--line); }
-    .form-section:first-child { border-top: 0; padding-top: 0; }
-    .form-section h2 { margin-bottom: 6px; }
-    .form-section > p { margin: 0 0 16px; color: var(--muted); font-size: 12px; }
-    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    label.field { display: grid; gap: 6px; color: var(--ink); font-size: 12px; }
-    .field small { color: var(--muted); font-size: 10px; font-weight: 400; }
-    input[type="text"], textarea, select {
-      width: 100%; min-height: 42px; padding: 10px 11px; color: var(--ink); background: #131d17;
-      border: 1px solid #627252; border-radius: 0;
+    /* Cadrage */
+    #framing { width: min(91%, 81rem); display: grid; grid-template-columns: minmax(0, 38rem) minmax(0, 1fr);
+      gap: 1.4rem; padding-top: clamp(1.25rem, 5.7vh, 3rem); }
+    #framing figure { position: sticky; top: 18vh; align-self: start; }
+    #framing-form, fieldset { min-width: 0; }
+    fieldset { border: 0; padding: 0; }
+    legend { padding: 0; font-weight: 600; }
+    .context { min-width: 0; }
+    #framing-name { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    .context .avatar { width: 1.8rem; height: 1.8rem; }
+    #step { width: 9.5em; flex: none; font-weight: 600; color: var(--mint); border: none; padding: 0 .4rem; background: var(--bg); }
+    #progress { display: flex; gap: .5rem; margin: .75rem 0 1.5rem; }
+    #progress span { flex: 1; height: .3rem; background: #3a484e; border-radius: 1rem; }
+    #progress .past { background: #5ca691; }
+    #progress .current { background: var(--mint); }
+    #framing h1 { font-size: clamp(1.6rem, 2.5vw, 2.2rem); }
+    #question { display: block; font-size: clamp(1.2rem, 1.6vw, 1.48rem); line-height: 1.35;
+      letter-spacing: -.012em; color: #d3e2e4; margin: 1.3rem 0; }
+    .field { display: grid; gap: .35rem; margin-top: .8rem; }
+    textarea, .field input, .field select { width: 100%; }
+    textarea { display: block; resize: vertical; padding: 1rem; }
+    #answer { min-height: 8em; font-size: 1.08rem; }
+    .choices { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .7rem; }
+    .choices label { display: flex; align-items: center; justify-content: center; flex: auto; gap: .38rem;
+      padding: .36rem .45rem; border-radius: .55rem; color: var(--muted); min-height: 44px; cursor: pointer; }
+    .choices label:has(:checked) { color: var(--mint); background: var(--active); font-weight: 600; }
+    .choices input { margin: 0; width: 1em; height: 1em; flex: none; }
+    #guidance, #requirements, #boot, #review { margin-top: 1.1rem; }
+    #hint::before { content: '→'; margin-right: .5rem; color: var(--mint); }
+    .requirement, .entry { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .9rem; }
+    .requirement button { color: var(--danger); }
+    #add-requirement { margin-top: 1rem; }
+    summary { color: var(--mint); padding: .7rem 0; min-height: 44px; }
+    #missing { color: var(--danger); }
+    #framing-status { margin-top: 1rem; }
+    #previous { margin-right: auto; }
+    @media (max-width: 1100px) {
+      #framing { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+      #project figure { margin-top: -4rem; }
+      #kinds { display: grid; grid-template-columns: 1fr 1fr; }
     }
-    textarea { min-height: 90px; resize: vertical; }
-    input::placeholder, textarea::placeholder { color: #788273; }
-    .choice-row { display: flex; flex-wrap: wrap; gap: 10px; }
-    .choice { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); background: #1b2a21; color: var(--muted); cursor: pointer; }
-    .choice:has(input:checked) { color: var(--ink); border-color: var(--lime); }
-    input[type="checkbox"] { accent-color: var(--lime); width: 16px; height: 16px; }
-    .requirement-list { display: grid; gap: 12px; }
-    .requirement-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(150px, .6fr) minmax(0, 1.5fr) auto; gap: 10px; align-items: start; padding: 13px; border: 1px solid var(--line); background: #1c2a21; }
-    .requirement-row label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
-    .requirement-row textarea { min-height: 70px; }
-    .remove-requirement { min-height: 38px; padding: 5px 9px; color: var(--danger); border: 1px solid #70463e; background: transparent; cursor: pointer; }
-    .form-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
-    .form-error { min-height: 24px; color: var(--danger); font-size: 12px; }
-    .form-success { color: var(--lime); font-size: 12px; }
-    .detail-box { margin-top: 9px; padding: 10px; border: 1px solid #3c4e3e; background: #142018; color: var(--muted); font-size: 11px; }
-    .detail-box ul { margin: 8px 0 0; padding-left: 18px; }
-    .badge { display: inline-block; padding: 3px 6px; color: var(--lime); border: 1px solid var(--line); font-size: 9px; text-transform: uppercase; letter-spacing: .08em; }
-    .toast { position: fixed; right: 18px; bottom: 18px; z-index: 30; max-width: min(440px, calc(100vw - 36px)); padding: 12px 16px; color: #172019; background: var(--lime); border: 2px solid #eef0b4; box-shadow: 5px 5px 0 #0b120e; }
-    .toast[hidden] { display: none; }
-
-    @media (max-width: 900px) {
-      .app-shell { grid-template-columns: 176px minmax(0, 1fr); }
-      .workspace-grid, .lower-grid { grid-template-columns: 1fr; }
-      .brief-panel { min-height: 260px; }
-      .requirement-row { grid-template-columns: 1fr 1fr; }
-      .requirement-row label:nth-child(3) { grid-column: 1 / -1; }
-      .remove-requirement { justify-self: start; }
+    @media (max-width: 850px) {
+      #framing { display: block; max-width: 38rem; }
+      #framing figure, #project figure { position: relative; width: 100%; top: auto; margin: 1.5rem auto 0; }
+      #project figcaption { margin: 0; text-align: center; }
+      .project-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem .7rem; }
+      .project-row small { grid-column: 2; }
+      .project-row button { grid-column: 3; grid-row: 1 / 3; }
+      .project-row .avatar { grid-row: 1 / 3; }
     }
-    @media (max-width: 620px) {
-      .app-shell { display: block; }
-      .rail { display: block; padding: 12px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
-      .rail-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-      .rail-nav-wrap { display: flex; align-items: center; gap: 10px; }
-      .nav-label { display: none; }
-      .nav-list { display: flex; gap: 6px; margin: 0; }
-      .nav-button { min-height: 40px; width: auto; padding: 8px 10px; }
-      .rail-note, .rail-foot { display: none; }
-      main { padding: 18px 14px 34px; }
-      .topbar { align-items: stretch; flex-direction: column; margin-bottom: 24px; }
-      .topbar > div:last-child { width: 100%; }
-      .topbar .button { width: 100%; min-height: 40px; padding: 8px 10px; }
-      .local-status { display: none; }
-      .section-heading { align-items: flex-start; flex-direction: column; }
-      .workspace-grid { gap: 14px; }
-      .scene-caption { flex-direction: column; gap: 4px; }
-      .brief-actions { align-items: stretch; flex-direction: column; }
-      .brief-actions .button { width: 100%; }
-      .field-grid { grid-template-columns: 1fr; }
-      .form-footer { align-items: stretch; flex-direction: column; }
-      .form-footer .button { width: 100%; }
-      .requirement-row { grid-template-columns: 1fr; }
-      .requirement-row label:nth-child(3) { grid-column: auto; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    @media (max-width: 560px) {
+      #dock { padding: .3rem; gap: .15rem; }
+      #dock button { flex-direction: column; font-size: .85rem; gap: .15rem; padding: .35rem .2rem; }
+      #home { padding-top: 5.5rem; }
+      .horizon { top: -1rem; width: 105%; }
+      #new-project-button { margin-top: 1.5rem; }
+      .project-row { grid-template-columns: auto minmax(0, 1fr); }
+      .project-row button { grid-column: 2; grid-row: auto; justify-self: start; margin-top: .5rem; }
+      .setting { align-items: flex-start; flex-direction: column; gap: .4rem; }
+      .context .avatar { display: none; }
+      .context { flex-wrap: wrap; gap: 0; }
+      .context span { width: 100%; }
+      .choices label { font-size: .92rem; padding-inline: .2rem; }
+      #framing-form .actions button { flex: auto; padding-inline: .5rem; }
+      #framing-form .actions { display: grid; grid-template-columns: auto 1fr; }
+      #next, #validate { grid-column: 1 / -1; }
     }
   </style>
 </head>
 <body>
-  <a class="skip-link" href="#main">Aller au contenu principal</a>
-  <div class="app-shell">
-    <aside class="rail" aria-label="Navigation principale">
-      <div class="rail-top">
-        <a class="brand" href="#atelier" aria-label="Brume OS Studio, atelier">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <span><strong>BRUME OS</strong><small>STUDIO / LOCAL</small></span>
-        </a>
-        <div class="rail-nav-wrap">
-          <span class="nav-label">Chantier</span>
-          <nav class="nav-list" aria-label="Sections">
-            <button class="nav-button" type="button" data-view="atelier" aria-current="page">Atelier</button>
-            <button class="nav-button" type="button" data-view="projets">Projets</button>
-          </nav>
-        </div>
-      </div>
-      <div class="rail-note">
-        <strong>BASE DE TRAVAIL · ARCH</strong>
-        <p>Premier parcours : OS de bureau. Les choix du projet restent modifiables pendant le cadrage.</p>
-      </div>
-      <div class="rail-foot">BRUME OS STUDIO · VERTICAL SLICE 01</div>
-    </aside>
-
-    <main id="main">
-      <header class="topbar">
-        <div>
-          <div class="eyebrow">Brume Studio / Atelier Linux</div>
-          <p>Un chantier à la fois. Des critères vérifiables avant de construire.</p>
-        </div>
-        <div style="display:flex;align-items:center;gap:14px">
-          <span class="local-status"><span class="status-lamp" aria-hidden="true"></span><span id="storage-status-label">Connexion au stockage…</span></span>
-          <button class="button" id="new-project-button" type="button">+ Nouveau projet</button>
-        </div>
-      </header>
-
-      <section class="view active" id="view-atelier" aria-labelledby="page-title">
-        <div class="section-heading">
-          <div>
-            <div class="eyebrow">Vue d’atelier</div>
-            <h1 id="page-title">Préparer le chantier</h1>
-            <p class="lede">Définis le but de l’OS et les exigences à réussir avant d’ouvrir les outils de build.</p>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="brume" viewBox="0 0 80 76" fill="none" stroke-width="7" stroke-linecap="round">
+      <circle cx="50" cy="21" r="14" fill="#ffb68a"></circle>
+      <path d="M4 40Q17 40 29 28Q33 24 37 25L47 34Q57 44 75 37" stroke="#87e4c6"></path>
+      <path d="M5 54Q19 54 32 46Q37 43 45 47Q57 54 73 50" stroke="#66c8b3"></path>
+      <path d="M14 67Q26 67 34 63Q39 61 45 63Q55 67 64 65" stroke="#519d98"></path>
+    </symbol>
+    <symbol id="sun" viewBox="0 0 56 56">
+      <circle cx="28" cy="23" r="11" fill="#ffb17a"></circle>
+      <path d="M6 31Q15 26 26 31T50 31M10 38Q17 35 27 38T46 38M17 45Q23 43 28 45T39 45" fill="none" stroke="#87e4c6" stroke-width="3.3" stroke-linecap="round"></path>
+    </symbol>
+  </svg>
+  <main>
+    <section id="home" aria-labelledby="home-title">
+      <svg class="horizon" viewBox="0 0 800 320" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#13282f"></stop><stop offset=".48" stop-color="#548481"></stop>
+            <stop offset=".68" stop-color="#eeaf83"></stop><stop offset="1" stop-color="#14272d"></stop>
+          </linearGradient>
+          <path id="pine" d="M0 0l-5 14h3l-7 12h5l-8 12H12L4 26h5L2 14h3Z"></path>
+          <g id="grove"><use href="#pine"></use><use href="#pine" x="12" y="7"></use><use href="#pine" x="24" y="-6"></use><use href="#pine" x="35" y="4"></use></g>
+        </defs>
+        <path fill="url(#sky)" d="M0 0H800V320H0Z"></path>
+        <circle cx="460" cy="152" r="34" fill="#ffc399"></circle>
+        <path fill="#507974" d="M0 142L214 94 310 153 353 139 475 197 583 132 610 137 746 65 800 89V218H0Z"></path>
+        <path fill="#315757" d="M0 160L247 137 344 183 378 176 482 212 589 168 631 174 800 104V218H0Z"></path>
+        <path fill="#213f42" d="M0 130L190 149 423 220H0ZM800 151L645 176 500 220H800Z"></path>
+        <path fill="#ffd2a5" d="M421 226h73v3h-73zm21 9h52v2h-52zm-21 7h48v3h-48zm31 10h34v3h-34z"></path>
+        <g fill="#122c33">
+          <use href="#grove" x="246" y="171"></use><use href="#grove" x="290" y="193"></use>
+          <use href="#grove" x="565" y="198"></use><use href="#grove" x="606" y="181"></use>
+          <use href="#grove" x="648" y="155"></use><use href="#grove" x="685" y="133"></use>
+          <path d="M0 134L300 210 451 271 607 223 800 126V320H0Z"></path>
+        </g>
+      </svg>
+      <h1 id="home-title" tabindex="-1"><svg class="logo" aria-hidden="true"><use href="#brume"></use></svg>Brume OS Studio</h1>
+      <button id="new-project-button" class="primary" aria-controls="project-form" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>Créer un projet
+      </button>
+      <form id="project-form" hidden>
+        <fieldset>
+          <label class="field">Nom du projet<input name="name" type="text" maxlength="100" required></label>
+          <label class="field">Mission de l’OS<textarea name="mission" rows="3" maxlength="4000" required placeholder="Pour qui et pour quel usage ?"></textarea></label>
+          <div class="actions">
+            <button type="submit" class="primary">Créer et commencer le cadrage</button>
+            <button type="button" class="quiet" id="cancel">Annuler</button>
           </div>
+        </fieldset>
+        <p id="create-status" role="status"></p>
+      </form>
+      <div class="row list-title">
+        <h2>Projets récents</h2>
+        <small><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4M8 21h8"></path></svg>Sur cet ordinateur</small>
+      </div>
+      <p id="list-status" role="status"></p>
+      <button id="retry" hidden>Réessayer</button>
+      <div id="project-list"></div>
+    </section>
+
+    <section id="project" aria-labelledby="project-title" hidden>
+      <div id="project-info">
+        <h1 tabindex="-1" id="project-title"><svg class="avatar" aria-hidden="true"><use href="#sun"></use></svg><span id="project-name"></span></h1>
+        <p class="multiline" id="mission"></p>
+        <p id="project-meta"></p>
+        <button id="open-framing" class="primary">Commencer le cadrage</button>
+        <div class="actions">
+          <button class="quiet" id="show-requirements" aria-expanded="false" aria-controls="project-detail">Exigences</button>
+          <button class="quiet" id="show-decisions" aria-expanded="false" aria-controls="project-detail">Décisions</button>
         </div>
+        <p id="project-status" role="status"></p>
+        <div id="project-detail" hidden></div>
+      </div>
+      <figure><img src="/assets/atelier.svg" alt=""><figcaption>Illustration d’ambiance</figcaption></figure>
+    </section>
 
-        <div class="workspace-grid">
-          <section class="panel scene-panel" aria-labelledby="scene-title">
-            <div class="scene-head"><strong id="scene-title">ATELIER DE BUILD</strong><span>ZONE LOCALE / 01</span></div>
-            <div class="pixel-stage">
-              <canvas id="atelier-canvas" width="320" height="180" role="img" aria-label="Illustration pixel art d’un atelier de build, avec établi, écran et agent devant une baie vitrée"></canvas>
-            </div>
-            <div class="scene-caption"><span><strong>Établi :</strong> cadrage du projet</span><span id="scene-project-count">Aucun chantier enregistré</span></div>
-          </section>
-
-          <section class="panel brief-panel" aria-labelledby="brief-title">
-            <div>
-              <div class="eyebrow">Avant la première compilation</div>
-              <h2 id="brief-title">Chaque exigence obligatoire doit pouvoir être vérifiée.</h2>
-              <p>Donne un nom au projet, décris son usage, puis note au moins un besoin obligatoire et son critère d’acceptation.</p>
-            </div>
-            <div class="brief-actions">
-              <button class="button" id="begin-project-button" type="button">Commencer le cadrage</button>
-              <span class="tiny-note">Enregistré sur ce PC · aucun worker ne démarre ici</span>
-            </div>
-          </section>
-        </div>
-
-        <div class="lower-grid">
-          <section class="panel list-panel" aria-labelledby="recent-projects-title">
-            <div class="panel-head">
-              <div><h2 id="recent-projects-title">Chantiers</h2><p>Projets OS cadrés sur cette machine.</p></div>
-              <span class="count-chip" id="project-count">0 PROJETS</span>
-            </div>
-            <div id="home-project-list" class="project-list" aria-live="polite"></div>
-          </section>
-          <section class="panel gate-panel" aria-labelledby="gate-title">
-            <div class="eyebrow">Règle de livraison</div>
-            <h2 id="gate-title" style="margin-top:7px">Gate V0</h2>
-            <ul class="gate-list">
-              <li><span><strong>Obligatoire :</strong> critère d’acceptation explicite.</span></li>
-              <li><span><strong>Test réel :</strong> le bureau est essayé en VM avec clavier et souris.</span></li>
-              <li><span><strong>Release :</strong> candidate validée par l’utilisateur.</span></li>
-            </ul>
-          </section>
-        </div>
-      </section>
-
-      <section class="view" id="view-projets" aria-labelledby="projects-title" hidden>
-        <div class="section-heading">
-          <div><div class="eyebrow">Projets OS</div><h1 id="projects-title">Chantiers enregistrés</h1><p class="lede">Les projets sont sauvegardés localement dans une base SQLite, hors du dépôt Git.</p></div>
-          <button class="button" type="button" data-open-form>+ Nouveau projet</button>
-        </div>
-        <section class="panel list-panel" aria-label="Liste des projets"><div id="all-project-list" class="project-list" aria-live="polite"></div></section>
-      </section>
-
-      <section class="view form-wrap" id="view-form" aria-labelledby="form-title" hidden>
-        <div class="section-heading">
-          <div><div class="eyebrow">Cadrage guidé / Étape 01</div><h1 id="form-title">Nouveau projet OS</h1><p class="lede">Commence par le résultat recherché; les moyens techniques pourront évoluer sans changer les critères validés.</p></div>
-          <button class="button quiet" id="cancel-form-button" type="button">← Retour à l’atelier</button>
-        </div>
-        <form class="panel form-panel" id="project-form" novalidate>
-          <section class="form-section" aria-labelledby="identity-title">
-            <h2 id="identity-title">Identité du chantier</h2>
-            <p>Cette première tranche vise un OS de bureau basé sur Arch Linux.</p>
-            <div class="field-grid">
-              <label class="field">Nom du projet <span class="field"><input type="text" name="name" maxlength="100" required placeholder="Ex. Poste de travail…"></span></label>
-              <label class="field">Mission de l’OS <span class="field"><textarea name="mission" maxlength="4000" required placeholder="Qui va l’utiliser, et pour quoi faire ?"></textarea></span></label>
-            </div>
-          </section>
-
-          <section class="form-section" aria-labelledby="target-title">
-            <h2 id="target-title">Cible matérielle envisagée</h2>
-            <p>La sélection décrit la cible visée, pas une garantie de compatibilité physique universelle.</p>
-            <div class="field-grid">
-              <fieldset style="border:0;padding:0;margin:0"><legend class="eyebrow" style="margin-bottom:8px">Processeur</legend><div class="choice-row"><label class="choice"><input type="checkbox" name="cpu_targets" value="intel_amd" checked> Intel / AMD x86-64</label></div></fieldset>
-              <fieldset style="border:0;padding:0;margin:0"><legend class="eyebrow" style="margin-bottom:8px">Démarrage</legend><div class="choice-row"><label class="choice"><input type="checkbox" name="boot_modes" value="uefi" checked> UEFI</label><label class="choice"><input type="checkbox" name="boot_modes" value="bios_legacy" checked> BIOS / Legacy</label></div></fieldset>
-            </div>
-          </section>
-
-          <section class="form-section" aria-labelledby="requirements-title">
-            <h2 id="requirements-title">Exigences du projet</h2>
-            <p>Classe chaque besoin. Pour un besoin obligatoire, le critère doit décrire un résultat qu’on pourra réellement constater.</p>
-            <div class="requirement-list" id="requirement-list"></div>
-            <button class="button secondary" id="add-requirement-button" type="button" style="margin-top:12px">+ Ajouter une exigence</button>
-          </section>
-
-          <div class="form-footer">
-            <div><div id="form-message" class="form-error" role="status" aria-live="polite"></div><span class="tiny-note">L’enregistrement ne lance aucun agent et ne crée pas encore de dépôt OS.</span></div>
-            <button class="button" id="save-project-button" type="submit">Enregistrer le cadrage</button>
+    <section id="framing" aria-labelledby="step-title" hidden>
+      <form id="framing-form">
+        <fieldset id="controls">
+          <div class="row">
+            <div class="context"><svg class="avatar" aria-hidden="true"><use href="#sun"></use></svg><strong id="framing-name"></strong><span class="muted">› Cadrage</span></div>
+            <select id="step" aria-label="Étape du cadrage"></select>
           </div>
-        </form>
-      </section>
-    </main>
-  </div>
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+          <div id="progress" aria-hidden="true"></div>
+          <h1 id="step-title" tabindex="-1"></h1>
+          <fieldset id="editor">
+            <label id="question" for="answer"></label>
+            <textarea id="answer" rows="4" maxlength="4000" placeholder="Ta réponse…"></textarea>
+            <div id="kinds" class="choices" role="radiogroup" aria-label="Nature de la réponse">
+              <label><input type="radio" name="kind" value="decision">Décision</label>
+              <label><input type="radio" name="kind" value="proposal" checked>Proposition</label>
+              <label><input type="radio" name="kind" value="hypothesis">Hypothèse</label>
+              <label><input type="radio" name="kind" value="question">Question ouverte</label>
+            </div>
+            <div id="guidance"><strong>Pour préciser</strong><p id="hint"></p></div>
+            <fieldset id="boot" hidden>
+              <legend>Démarrage du PC Intel / AMD · Arch Linux</legend>
+              <div class="choices">
+                <label><input type="checkbox" name="boot_modes" value="uefi">UEFI</label>
+                <label><input type="checkbox" name="boot_modes" value="bios_legacy">BIOS / Legacy</label>
+              </div>
+            </fieldset>
+            <div id="requirements" hidden>
+              <h2>Exigences</h2>
+              <p>Prévois au moins une exigence obligatoire. Pour chacune, indique un résultat vérifiable.</p>
+              <div id="requirement-list"></div>
+              <button id="add-requirement" type="button">+ Ajouter une exigence</button>
+            </div>
+          </fieldset>
+          <div id="review" hidden>
+            <details><summary>Relire les réponses et les exigences</summary><div id="summary"></div></details>
+            <p id="missing"></p>
+          </div>
+          <div class="actions">
+            <button id="previous" type="button" class="quiet">← Retour</button>
+            <button id="save-draft" type="button">Enregistrer le brouillon</button>
+            <button id="next" type="button" class="primary">Continuer →</button>
+            <button id="validate" type="button" class="primary" hidden>Valider le cadrage</button>
+          </div>
+        </fieldset>
+        <p id="framing-status" role="status" tabindex="-1"></p>
+        <button id="reload" type="button" hidden>Recharger la version enregistrée</button>
+      </form>
+      <figure><img src="/assets/atelier.svg" alt=""><figcaption>Illustration d’ambiance</figcaption></figure>
+    </section>
 
+    <section id="settings" aria-labelledby="settings-title" hidden>
+      <h1 tabindex="-1" id="settings-title"><svg class="logo" aria-hidden="true"><use href="#brume"></use></svg>Paramètres</h1>
+      <h2>Studio local</h2>
+      <div class="setting"><div><h3>Interface</h3><p>L’atelier est une illustration d’ambiance, sans activité simulée.</p></div><span>Thème sombre</span></div>
+      <div class="setting"><div><h3>Stockage</h3><p>Les projets et leurs brouillons restent sur cet ordinateur.</p></div><span>SQLite local</span></div>
+      <h2>Intégrations</h2>
+      <div class="setting"><div><h3>Fournisseurs (providers) et modèles</h3><p>Tu peux cadrer ton projet sans fournisseur.</p></div><span class="unavailable">Non intégrés</span></div>
+      <div class="setting"><div><h3>Agents et autorisations</h3><p>Valider un cadrage ne lance aucun agent.</p></div><span class="unavailable">Non intégrés</span></div>
+      <div class="setting"><div><h3>Machines virtuelles (VM) et build ISO</h3><p>Aucun essai en VM ni création d’image ISO dans cette version.</p></div><span class="unavailable">Non intégrés</span></div>
+    </section>
+  </main>
+  <nav id="dock" aria-label="Navigation principale">
+    <button data-view="home" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.4 12 3l9 7.4V21h-6v-7H9v7H3z"></path></svg>Accueil</button>
+    <button data-view="project" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7.5v-2A1.5 1.5 0 0 1 3.5 4H9l2.4 2.5H20A2 2 0 0 1 22 8.5v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 10h20"></path></svg>Projet</button>
+    <button data-view="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4m5 0h11M2 18h11m5 0h4M11 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"></path></svg>Paramètres</button>
+  </nav>
+  <template id="project-row">
+    <article class="project-row">
+      <svg class="avatar" aria-hidden="true"><use href="#sun"></use></svg>
+      <div><h3></h3><p></p></div><small></small><button>Ouvrir →</button>
+    </article>
+  </template>
+  <template id="requirement-row">
+    <div class="requirement">
+      <label class="field">Exigence<input type="text" name="title" maxlength="200"></label>
+      <label class="field">Priorité<select name="priority">
+        <option value="mandatory">Obligatoire</option><option value="wanted">Souhaitée</option><option value="optional">Facultative</option>
+      </select></label>
+      <label class="field">Critère d’acceptation<input type="text" name="acceptance" maxlength="2000"></label>
+      <button class="quiet" type="button">Retirer</button>
+    </div>
+  </template>
   <script>
     const $ = (selector, root = document) => root.querySelector(selector);
     const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-    const PRIORITY_LABELS = { mandatory: "Obligatoire", wanted: "Souhaité", optional: "Facultatif" };
-    let projects = [];
-    let toastTimer;
+    const steps = [
+      ['Vision & intention', 'Quel problème ton OS doit-il résoudre en priorité ?', 'Qu’est-ce qui changerait par rapport à ton bureau actuel ?'],
+      ['Utilisateurs & usages', 'Qui utilisera ce poste et pour quelles activités ?', 'Pense au niveau d’expérience, à la fréquence et au lieu d’utilisation.'],
+      ['Parcours & expérience', 'Du démarrage à la fin d’une tâche, comment veux-tu utiliser ton bureau ?', 'Quel geste quotidien voudrais-tu simplifier ou sécuriser ?'],
+      ['Fonctions & contenu', 'Quels logiciels, services et réglages faut-il retrouver dès la première session ?', 'Distingue les fonctions indispensables des options de confort.'],
+      ['Cible technique & compatibilité', 'Sur quels PC et avec quels périphériques le bureau devra-t-il fonctionner ?', 'Indique les configurations à tester et choisis au moins un mode de démarrage.'],
+      ['Contraintes, sécurité & non-objectifs', 'Quelles limites faut-il respecter et que laisses-tu hors de la V0 ?', 'Pense aux données privées, aux ressources disponibles et au fonctionnement hors ligne.'],
+      ['Critères d’acceptation & tests', 'Comment vérifieras-tu que le bureau répond aux besoins ?', 'Décris un scénario d’essai, puis liste les exigences et leurs critères.'],
+      ['Synthèse & validation', 'Quel périmètre retiens-tu pour cette première version ?', 'La validation verrouille le cadrage sans transformer les propositions en décisions ni lancer de travail.'],
+    ];
+    const priorities = { mandatory: 'Obligatoire', wanted: 'Souhaitée', optional: 'Facultative' };
+    const kinds = Object.fromEntries($$('[name=kind]').map(input => [input.value, input.parentElement.textContent]));
+    const createForm = $('#project-form');
+    const form = $('#framing-form');
+    const list = $('#project-list');
+    const apiRoot = '/api/projects';
+    let project, draft;
+    let busy = false;
+    let dirty = false;
 
-    function drawWorkshop() {
-      const canvas = $("#atelier-canvas");
-      const ctx = canvas.getContext("2d");
-      ctx.imageSmoothingEnabled = false;
-      const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+    function message(id, text, error = false) {
+      const target = $(id);
+      target.textContent = text;
+      target.classList.toggle('error', error);
+      if (error) target.scrollIntoView({ block: 'nearest' });
+    }
 
-      rect(0, 0, 320, 180, "#23382b");
-      rect(0, 0, 320, 116, "#263d2e");
-      for (let x = 0; x < 320; x += 32) {
-        rect(x, 0, 2, 116, "#304a36");
-        rect(x + 15, 0, 1, 116, "#203328");
+    async function api(url, method = 'GET', payload) {
+      let response, body;
+      try {
+        response = await fetch(url, {
+          method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        body = await response.json();
+      } catch {
+        throw new Error('Impossible de joindre le stockage local. Vérifie le serveur et réessaie.');
       }
-      for (let y = 10; y < 112; y += 24) rect(0, y, 320, 2, "#203328");
-      // Tall window and rainy forest beyond.
-      rect(218, 17, 81, 71, "#13231d"); rect(223, 22, 71, 61, "#263f39");
-      rect(228, 27, 15, 56, "#365b4b"); rect(247, 27, 10, 56, "#456d4e"); rect(262, 27, 27, 56, "#2b5141");
-      rect(230, 34, 3, 10, "#b0b77a"); rect(251, 48, 3, 13, "#d2ad63"); rect(272, 35, 3, 7, "#a7b27a");
-      rect(254, 21, 3, 66, "#172821"); rect(221, 51, 76, 3, "#172821");
-      // Shelves, labeled bins, and tool silhouettes.
-      rect(24, 21, 152, 8, "#17231c"); rect(28, 29, 144, 4, "#6e5637");
-      rect(34, 35, 27, 18, "#506043"); rect(37, 38, 21, 12, "#81905a"); rect(42, 42, 11, 3, "#26382b");
-      rect(70, 34, 31, 19, "#76543a"); rect(74, 38, 23, 12, "#c28d50"); rect(78, 42, 15, 3, "#382b22");
-      rect(111, 35, 24, 17, "#344f3c"); rect(115, 39, 16, 9, "#9ba66b");
-      rect(144, 33, 22, 19, "#4e4934"); rect(148, 37, 14, 11, "#be7652");
-      // Floor tiles.
-      rect(0, 116, 320, 64, "#19251e");
-      for (let y = 116; y < 180; y += 16) {
-        rect(0, y, 320, 2, "#354233");
-        const offset = (y / 16) % 2 ? 0 : 16;
-        for (let x = offset; x < 320; x += 32) rect(x, y + 2, 2, 14, "#2e3b2e");
+      if (!response.ok) {
+        const error = new Error(body.error || 'La demande a échoué.');
+        error.status = response.status;
+        throw error;
       }
-      // Workbench.
-      rect(25, 100, 177, 12, "#735436"); rect(28, 96, 171, 7, "#ad8050");
-      rect(37, 112, 11, 54, "#62472f"); rect(181, 112, 12, 54, "#62472f");
-      rect(48, 121, 132, 8, "#4a3828"); rect(57, 134, 30, 20, "#2f4638"); rect(61, 138, 22, 12, "#8c9a69");
-      // CRT display with terminal blocks.
-      rect(83, 60, 82, 39, "#111916"); rect(88, 65, 72, 29, "#4d6549");
-      rect(95, 71, 30, 3, "#d4c883"); rect(95, 78, 47, 2, "#9cb16a"); rect(95, 84, 37, 2, "#c38b57");
-      rect(117, 99, 14, 4, "#292f27"); rect(111, 102, 27, 4, "#574a37");
-      // Keyboard, mug, and tools.
-      rect(138, 103, 35, 5, "#343f36"); rect(141, 104, 3, 2, "#aab777"); rect(148, 104, 3, 2, "#aab777"); rect(155, 104, 3, 2, "#aab777");
-      rect(69, 95, 10, 10, "#a55f42"); rect(71, 91, 6, 5, "#d2ad63"); rect(74, 104, 5, 3, "#e4d7ae");
-      // Small potted plant.
-      rect(271, 105, 22, 9, "#774a36"); rect(274, 114, 16, 12, "#5c4932");
-      rect(279, 87, 3, 19, "#93a463"); rect(266, 91, 13, 5, "#658757"); rect(283, 82, 12, 5, "#78955c"); rect(285, 96, 13, 5, "#54794e");
-      // Pixel helper sprite: small build agent at the side of the bench.
-      rect(231, 120, 10, 25, "#252b24"); rect(228, 142, 8, 19, "#364236"); rect(239, 143, 8, 18, "#364236");
-      rect(226, 110, 23, 19, "#d0b989"); rect(223, 107, 28, 8, "#b7764f"); rect(225, 103, 25, 6, "#d49a5e");
-      rect(230, 116, 4, 3, "#18231c"); rect(241, 116, 4, 3, "#18231c"); rect(233, 124, 9, 2, "#8c563f");
-      rect(224, 130, 9, 7, "#d0b989"); rect(247, 130, 8, 7, "#d0b989");
-      // Pixel highlights, no gradients.
-      rect(12, 12, 5, 5, "#c8d179"); rect(306, 97, 3, 3, "#dbad64"); rect(209, 147, 4, 4, "#b66b4c");
+      return body;
     }
 
-    function setView(name) {
-      $$(".view").forEach(view => {
-        const active = view.id === `view-${name}`;
-        view.classList.toggle("active", active);
-        view.hidden = !active;
-      });
-      $$(".nav-button").forEach(button => {
-        if (button.dataset.view === name) button.setAttribute("aria-current", "page");
-        else button.removeAttribute("aria-current");
-      });
-      if (name === "form") setTimeout(() => $("input[name='name']")?.focus(), 0);
-      else if (name === "projets") renderProjects();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    function showToast(message) {
-      const toast = $("#toast");
-      toast.textContent = message;
-      toast.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { toast.hidden = true; }, 4200);
-    }
-
-    function makeRequirementRow(requirement = {}) {
-      const row = document.createElement("div");
-      row.className = "requirement-row";
-      row.innerHTML = `
-        <label>Besoin
-          <input type="text" data-field="title" maxlength="200" placeholder="Ex. session graphique…">
-        </label>
-        <label>Priorité
-          <select data-field="priority">
-            <option value="mandatory">Obligatoire</option>
-            <option value="wanted">Souhaité</option>
-            <option value="optional">Facultatif</option>
-          </select>
-        </label>
-        <label>Critère d’acceptation <small>Obligatoire pour un besoin obligatoire</small>
-          <textarea data-field="acceptance" maxlength="2000" placeholder="Quel résultat constatera-t-on ?"></textarea>
-        </label>
-        <button class="remove-requirement" type="button" aria-label="Retirer cette exigence">Retirer</button>`;
-      $("[data-field='title']", row).value = requirement.title || "";
-      $("[data-field='priority']", row).value = requirement.priority || "mandatory";
-      $("[data-field='acceptance']", row).value = requirement.acceptance || "";
-      $(".remove-requirement", row).addEventListener("click", () => {
-        if ($$(".requirement-row").length > 1) row.remove();
-        else {
-          $("[data-field='title']", row).value = "";
-          $("[data-field='acceptance']", row).value = "";
-        }
-      });
-      return row;
-    }
-
-    function emptyState() {
-      const state = document.createElement("div");
-      state.className = "empty-state";
-      state.innerHTML = '<span class="empty-mark" aria-hidden="true"></span><p>Aucun chantier pour l’instant.<br><strong>Le premier commence par son cadrage.</strong></p>';
-      return state;
-    }
-
-    function renderProjectCard(project) {
-      const card = document.createElement("article");
-      card.className = "project-card";
-      const text = document.createElement("div");
-      const name = document.createElement("h3");
-      name.textContent = project.name;
-      const mission = document.createElement("p");
-      mission.textContent = project.mission;
-      const meta = document.createElement("p");
-      const mandatoryCount = project.requirements.filter(item => item.priority === "mandatory").length;
-      meta.textContent = `${mandatoryCount} exigence${mandatoryCount > 1 ? "s" : ""} obligatoire${mandatoryCount > 1 ? "s" : ""} · Arch Linux · Intel / AMD`;
-      text.append(name, mission, meta);
-      const details = document.createElement("details");
-      details.innerHTML = '<summary>Voir le cadrage</summary>';
-      const detailBox = document.createElement("div");
-      detailBox.className = "detail-box";
-      const list = document.createElement("ul");
-      project.requirements.forEach(requirement => {
-        const item = document.createElement("li");
-        item.textContent = `${PRIORITY_LABELS[requirement.priority]} — ${requirement.title}${requirement.acceptance ? ` : ${requirement.acceptance}` : ""}`;
-        list.append(item);
-      });
-      detailBox.append(list);
-      details.append(detailBox);
-      card.append(text, details);
-      return card;
-    }
-
-    function renderProjects() {
-      const homeList = $("#home-project-list");
-      const allList = $("#all-project-list");
-      homeList.replaceChildren();
-      allList.replaceChildren();
-      $("#project-count").textContent = `${projects.length} PROJET${projects.length === 1 ? "" : "S"}`;
-      $("#scene-project-count").textContent = projects.length ? `${projects.length} chantier${projects.length === 1 ? "" : "s"} enregistré${projects.length === 1 ? "" : "s"}` : "Aucun chantier enregistré";
-      if (!projects.length) {
-        homeList.append(emptyState());
-        allList.append(emptyState());
-        return;
+    // Une seule opération à la fois : la révision et les champs envoyés restent cohérents.
+    async function run(action) {
+      if (busy) return;
+      busy = true;
+      const trigger = document.activeElement;
+      const fieldset = $('section:not([hidden]) form:not([hidden]) > fieldset');
+      if (fieldset) fieldset.disabled = true;
+      try {
+        await action();
+      } finally {
+        if (fieldset) fieldset.disabled = false;
+        busy = false;
+        if (document.activeElement === document.body && fieldset?.contains(trigger)) trigger.focus();
       }
-      projects.forEach(project => {
-        homeList.append(renderProjectCard(project));
-        allList.append(renderProjectCard(project));
-      });
+    }
+
+    function show(view) {
+      for (const section of $$('main > section')) section.hidden = section.id !== view;
+      for (const button of $$('#dock button')) {
+        if (button.dataset.view === (view === 'framing' ? 'project' : view)) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      }
+      const title = $(`#${view} h1`);
+      document.title = view === 'home' ? title.textContent : `${title.textContent} · Brume OS Studio`;
+      window.scrollTo(0, 0);
+      title.focus({ preventScroll: true });
+    }
+
+    function phase(item) {
+      if (item.validated_at) return 'Cadrage validé';
+      return item.framing_step ? steps[item.framing_step - 1][0] : 'Cadrage à commencer';
     }
 
     async function loadProjects() {
+      list.replaceChildren();
+      $('#retry').hidden = true;
+      message('#list-status', 'Chargement des projets…');
       try {
-        const response = await fetch("/api/projects");
-        if (!response.ok) throw new Error("Impossible de lire les projets locaux.");
-        const body = await response.json();
-        projects = body.projects;
-        $("#storage-status-label").textContent = "Stockage local actif";
-        $(".status-lamp").style.background = "var(--lime)";
-        renderProjects();
+        const { projects } = await api(apiRoot);
+        project = projects.find(item => item.id === project?.id) || projects[0];
+        $('#dock [data-view=project]').disabled = !project;
+        for (const item of projects) {
+          const row = $('#project-row').content.firstElementChild.cloneNode(true);
+          $('h3', row).textContent = item.name;
+          $('p', row).textContent = item.mission;
+          $('small', row).textContent = phase(item);
+          const open = $('button', row);
+          open.setAttribute('aria-label', `Ouvrir ${item.name}`);
+          open.onclick = () => run(() => showProject(item));
+          list.append(row);
+        }
+        message('#list-status', projects.length ? '' : 'Aucun projet pour le moment. Crée ton premier projet pour commencer.');
       } catch (error) {
-        $("#storage-status-label").textContent = "Stockage indisponible";
-        $(".status-lamp").style.background = "var(--danger)";
-        $("#home-project-list").replaceChildren();
-        const state = document.createElement("div");
-        state.className = "empty-state";
-        state.textContent = "Le stockage local ne répond pas. Relance le serveur de Brume OS Studio.";
-        $("#home-project-list").append(state);
-        $("#form-message").textContent = error.message;
+        message('#list-status', error.message, true);
+        $('#retry').hidden = false;
       }
     }
 
-    function collectProject() {
-      const requirements = $$(".requirement-row").map(row => ({
-        title: $("[data-field='title']", row).value.trim(),
-        priority: $("[data-field='priority']", row).value,
-        acceptance: $("[data-field='acceptance']", row).value.trim(),
-      })).filter(item => item.title || item.acceptance);
-      return {
-        name: $("input[name='name']").value.trim(),
-        mission: $("textarea[name='mission']").value.trim(),
-        base_distribution: "arch",
-        cpu_targets: $$("input[name='cpu_targets']:checked").map(input => input.value),
-        boot_modes: $$("input[name='boot_modes']:checked").map(input => input.value),
-        requirements,
-      };
+    function toggleCreation(open) {
+      createForm.hidden = !open;
+      $('#new-project-button').setAttribute('aria-expanded', String(open));
+      (open ? createForm.elements.name : $('#new-project-button')).focus();
     }
-
-    async function saveProject(event) {
+    $('#new-project-button').onclick = () => { if (!busy) toggleCreation(createForm.hidden); };
+    $('#cancel').onclick = () => toggleCreation(false);
+    $('#retry').onclick = () => run(loadProjects);
+    createForm.onsubmit = event => {
       event.preventDefault();
-      const message = $("#form-message");
-      const button = $("#save-project-button");
-      message.className = "form-error";
-      message.textContent = "";
-      const payload = collectProject();
-      if (!payload.cpu_targets.length) { message.textContent = "Choisis au moins une cible processeur."; return; }
-      if (!payload.boot_modes.length) { message.textContent = "Choisis au moins un mode de démarrage."; return; }
-      if (!payload.requirements.length) { message.textContent = "Ajoute au moins une exigence obligatoire avec son critère d’acceptation."; return; }
-      button.disabled = true;
-      button.textContent = "Enregistrement…";
-      try {
-        const response = await fetch("/api/projects", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || "L’enregistrement a échoué.");
-        projects = [body, ...projects];
-        renderProjects();
-        $("#project-form").reset();
-        $("#requirement-list").replaceChildren(makeRequirementRow());
-        setView("atelier");
-        showToast(`Cadrage enregistré : ${body.name}`);
-      } catch (error) {
-        message.textContent = error.message;
-      } finally {
-        button.disabled = false;
-        button.textContent = "Enregistrer le cadrage";
+      run(async () => {
+        message('#create-status', 'Création du projet…');
+        try {
+          const name = createForm.elements.name.value.trim();
+          const mission = createForm.elements.mission.value.trim();
+          const created = await api(apiRoot, 'POST', { draft: true, name, mission });
+          createForm.reset();
+          toggleCreation(false);
+          message('#create-status', '');
+          showProject(created);
+          await openFraming();
+        } catch (error) {
+          message('#create-status', error.message, true);
+        }
+      });
+    };
+
+    function showProject(item) {
+      project = item;
+      $('#dock [data-view=project]').disabled = false;
+      $('#project-name').textContent = item.name;
+      $('#mission').textContent = item.mission;
+      $('#project-meta').textContent = `Arch Linux · Intel / AMD · ${phase(item)}`;
+      $('#open-framing').textContent = item.validated_at ? 'Consulter le cadrage' :
+        item.framing_step ? 'Reprendre le cadrage' : 'Commencer le cadrage';
+      $('#project-detail').hidden = true;
+      for (const button of $$('#project-info [aria-controls]')) button.setAttribute('aria-expanded', 'false');
+      message('#project-status', '');
+      show('project');
+    }
+
+    function entry(root, label, content) {
+      const heading = document.createElement('h3');
+      heading.className = 'entry';
+      heading.textContent = label;
+      const text = document.createElement('p');
+      text.className = 'multiline';
+      text.textContent = content;
+      root.append(heading, text);
+    }
+
+    function listRequirements(root, data) {
+      if (!data.requirements.length) entry(root, 'Exigences', 'Aucune exigence saisie.');
+      for (const item of data.requirements) {
+        entry(root, `${priorities[item.priority]} · ${item.title || 'Sans titre'}`, item.acceptance || 'Critère non renseigné');
       }
     }
 
-    $$(".nav-button").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
-    $("#new-project-button").addEventListener("click", () => setView("form"));
-    $("#begin-project-button").addEventListener("click", () => setView("form"));
-    $("#cancel-form-button").addEventListener("click", () => setView("atelier"));
-    $$("[data-open-form]").forEach(button => button.addEventListener("click", () => setView("form")));
-    $("#add-requirement-button").addEventListener("click", () => {
-      const row = makeRequirementRow();
-      $("#requirement-list").append(row);
-      $("[data-field='title']", row).focus();
+    const framingUrl = () => `${apiRoot}/${encodeURIComponent(project.id)}/framing`;
+    for (const button of $$('#project-info [aria-controls]')) {
+      button.onclick = () => run(async () => {
+        const expand = button.getAttribute('aria-expanded') !== 'true';
+        const detail = $('#project-detail');
+        detail.hidden = true;
+        for (const other of $$('#project-info [aria-controls]')) other.setAttribute('aria-expanded', 'false');
+        if (!expand) return;
+        message('#project-status', 'Lecture du cadrage…');
+        try {
+          const data = await api(framingUrl());
+          detail.replaceChildren();
+          if (button.id === 'show-requirements') listRequirements(detail, data);
+          else {
+            data.answers.forEach((answer, index) => {
+              if (answer.kind === 'decision' && answer.text.trim()) entry(detail, steps[index][0], answer.text);
+            });
+            if (!detail.childElementCount) detail.textContent = 'Aucune décision saisie.';
+          }
+          button.setAttribute('aria-expanded', 'true');
+          detail.hidden = false;
+          message('#project-status', data.validated_at ? 'Cadrage validé' : 'Brouillon du cadrage');
+        } catch (error) {
+          message('#project-status', error.message, true);
+        }
+      });
+    }
+
+    steps.forEach(([title], index) => {
+      $('#step').add(new Option(`${index + 1}. ${title}`, index + 1));
+      $('#progress').append(document.createElement('span'));
     });
-    $("#project-form").addEventListener("submit", saveProject);
-    drawWorkshop();
-    $("#requirement-list").append(makeRequirementRow());
-    loadProjects();
+
+    function addRequirement(item) {
+      const row = $('#requirement-row').content.firstElementChild.cloneNode(true);
+      for (const input of $$('[name]', row)) {
+        input.value = item[input.name];
+        input.oninput = () => { item[input.name] = input.value; };
+      }
+      $('button', row).onclick = () => {
+        draft.requirements.splice(draft.requirements.indexOf(item), 1);
+        row.remove();
+        changed();
+        $('#add-requirement').focus();
+      };
+      $('#requirement-list').append(row);
+      return row;
+    }
+    $('#add-requirement').onclick = () => {
+      const item = { title: '', priority: 'mandatory', acceptance: '' };
+      draft.requirements.push(item);
+      const row = addRequirement(item);
+      changed();
+      $('input', row).focus();
+    };
+
+    function incomplete() {
+      const missing = [];
+      draft.answers.forEach((answer, index) => {
+        if (!answer.text.trim()) missing.push(`réponse ${index + 1}`);
+      });
+      if (!draft.boot_modes.length) missing.push('mode de démarrage (étape 5)');
+      if (!draft.requirements.some(item => item.priority === 'mandatory')) missing.push('exigence obligatoire (étape 7)');
+      draft.requirements.forEach((item, index) => {
+        if (!item.title.trim()) missing.push(`titre de l’exigence ${index + 1} (étape 7)`);
+        if (item.priority === 'mandatory' && !item.acceptance.trim()) missing.push(`critère de l’exigence ${index + 1} (étape 7)`);
+      });
+      return missing;
+    }
+
+    function review() {
+      const root = $('#summary');
+      root.replaceChildren();
+      entry(root, project.name, project.mission);
+      draft.answers.slice(0, -1).forEach((answer, index) => {
+        entry(root, `${index + 1}. ${steps[index][0]} · ${kinds[answer.kind]}`, answer.text || 'À compléter');
+      });
+      const modes = draft.boot_modes.map(mode => mode === 'uefi' ? 'UEFI' : 'BIOS / Legacy');
+      entry(root, 'Démarrage', modes.join(' et ') || 'À préciser');
+      listRequirements(root, draft);
+      checkValidation();
+    }
+
+    function checkValidation() {
+      const missing = incomplete();
+      $('#missing').textContent = missing.length ? `À compléter : ${missing.join(', ')}.` : '';
+      $('#validate').disabled = !!draft.validated_at || draft.step !== steps.length || missing.length > 0;
+    }
+
+    function renderStep(status) {
+      const { step, answers, validated_at } = draft;
+      const last = step === steps.length;
+      const [title, question, hint] = steps[step - 1];
+      $('#framing-name').textContent = project.name;
+      for (const option of $('#step').options) {
+        const n = Number(option.value);
+        option.label = n === step ? `Étape ${n} sur ${steps.length}` : `${n}. ${steps[n - 1][0]}`;
+      }
+      $('#step').value = step;
+      $$('#progress span').forEach((bar, i) => {
+        bar.className = i + 1 === step ? 'current' : i < step ? 'past' : '';
+      });
+      $('#step-title').textContent = title;
+      $('#question').textContent = question;
+      $('#hint').textContent = hint;
+      $('#answer').value = answers[step - 1].text;
+      form.elements.kind.value = answers[step - 1].kind;
+      $('#boot').hidden = step !== 5;
+      for (const input of $$('[name=boot_modes]')) input.checked = draft.boot_modes.includes(input.value);
+      $('#requirements').hidden = step !== 7;
+      $('#requirement-list').replaceChildren();
+      if (step === 7) draft.requirements.forEach(addRequirement);
+      $('#review').hidden = !last;
+      if (last) review();
+      $('#editor').disabled = !!validated_at;
+      $('#guidance').hidden = !!validated_at;
+      $('#save-draft').hidden = !!validated_at;
+      $('#validate').hidden = !last || !!validated_at;
+      $('#next').hidden = last;
+      $('#previous').textContent = step === 1 ? '← Projet' : '← Retour';
+      $('#reload').hidden = true;
+      message('#framing-status', validated_at ? 'Cadrage validé · Lecture seule' : status);
+    }
+
+    function changed() {
+      dirty = true;
+      if ($('#reload').hidden) message('#framing-status', 'Modifications non enregistrées');
+      if (draft.step === steps.length) checkValidation();
+    }
+    $('#editor').oninput = () => {
+      draft.answers[draft.step - 1] = { text: $('#answer').value, kind: form.elements.kind.value };
+      if (draft.step === 5) draft.boot_modes = $$('[name=boot_modes]:checked').map(input => input.value);
+      changed();
+    };
+    form.onsubmit = event => event.preventDefault();
+    window.addEventListener('beforeunload', event => {
+      if (dirty) { event.preventDefault(); event.returnValue = true; }
+    });
+
+    async function openFraming() {
+      const status = $('#framing').hidden ? '#project-status' : '#framing-status';
+      message(status, 'Lecture du cadrage…');
+      try {
+        draft = await api(framingUrl());
+        dirty = false;
+        project.framing_step = draft.revision ? draft.step : null;
+        project.validated_at = draft.validated_at;
+        $('#review details').open = !!draft.validated_at;
+        renderStep(draft.revision ? 'Brouillon enregistré' : 'Le brouillon est enregistré à chaque changement d’étape.');
+        show('framing');
+      } catch (error) {
+        message(status, error.message, true);
+      }
+    }
+
+    // Ne changer d’écran qu’après confirmation du PUT. En cas de conflit, garder la saisie et la révision.
+    async function save(step = draft.step, validate = false) {
+      if (draft.validated_at) return true;
+      if (validate && (draft.step !== steps.length || step !== draft.step || incomplete().length)) return false;
+      message('#framing-status', 'Enregistrement…');
+      try {
+        const saved = await api(framingUrl(), 'PUT', { ...draft, step, validate });
+        draft = saved;
+        dirty = false;
+        project.framing_step = saved.step;
+        project.validated_at = saved.validated_at;
+        if (saved.validated_at) {
+          project.boot_modes = saved.boot_modes;
+          project.requirements = saved.requirements;
+        }
+        return true;
+      } catch (error) {
+        const conflict = error.status === 409;
+        $('#reload').hidden = !conflict;
+        message('#framing-status', (conflict ? 'Conflit : ' : 'Échec de l’enregistrement : ') + error.message, true);
+        $('#framing-status').focus();
+        return false;
+      }
+    }
+
+    function goToStep(step) {
+      $('#step').value = draft.step;
+      run(async () => {
+        if (step < 1 || step > steps.length || !await save(step)) return;
+        if (draft.validated_at) draft.step = step;
+        renderStep('Brouillon enregistré');
+        show('framing');
+      });
+    }
+
+    function navigate(view) {
+      run(async () => {
+        if (!$('#framing').hidden && !await save()) return;
+        if (view === 'project') showProject(project);
+        else show(view);
+        if (view === 'home') await loadProjects();
+      });
+    }
+    for (const button of $$('#dock button')) button.onclick = () => navigate(button.dataset.view);
+    $('#open-framing').onclick = () => run(openFraming);
+    $('#step').onchange = event => goToStep(Number(event.target.value));
+    $('#previous').onclick = () => draft.step === 1 ? navigate('project') : goToStep(draft.step - 1);
+    $('#next').onclick = () => goToStep(draft.step + 1);
+    $('#save-draft').onclick = () => run(async () => {
+      if (await save()) renderStep('Brouillon enregistré');
+    });
+    $('#reload').onclick = () => {
+      if (confirm('Remplacer ta saisie non enregistrée par la version du serveur ?')) run(openFraming);
+    };
+    $('#validate').onclick = () => run(async () => {
+      if (await save(draft.step, true)) showProject(project);
+    });
+    run(loadProjects);
   </script>
 </body>
 </html>

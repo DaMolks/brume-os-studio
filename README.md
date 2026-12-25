@@ -1,6 +1,6 @@
 # Brume OS Studio
 
-Atelier local de création, de construction et de validation de systèmes Linux, avec une interface pixel art et une orchestration par agents spécialisés.
+Atelier local desktop de création, de construction et de validation de systèmes Linux, avec une interface sombre, moderne et flat; le cadrage progresse en étapes persistantes et la scène de bureau 3D reste dans les projets.
 
 ## Intention
 
@@ -8,9 +8,12 @@ Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le har
 
 ## Principes fixés
 
-- L’interface pixel art est centrale et obligatoire; elle représente une équipe de développement animée, pas un sprite décoratif isolé.
+- Thème sombre obligatoire; interface desktop flat moderne, sans barre conventionnelle en haut ou sur le côté.
+- Dock inférieur limité à Accueil, Projet et Paramètres; le cadrage s’ouvre depuis le projet.
+- Cadrage en huit étapes standardisées, réponses libres classées décision/proposition/hypothèse/question, brouillon sauvegardé et repris.
+- La scène de bureau 3D est centrale et décorative dans les projets seulement; aucun état d’agent n’est simulé.
 - Le cadrage classe chaque besoin comme obligatoire, souhaité ou facultatif. Chaque besoin obligatoire reçoit un critère d’acceptation vérifiable.
-- Les agents spécialisés sont routés par compétences; un vérificateur indépendant contrôle leurs résultats.
+- Les agents spécialisés sont routés par compétences; un vérificateur indépendant contrôle leurs résultats quand cette capacité sera implémentée.
 - L’agent dispose d’une VM de test dédiée; l’utilisateur dispose d’une VM distincte pour essayer la candidate.
 - Tous les critères obligatoires doivent réussir avant la sortie V0. Les tests graphiques interactifs doivent être accompagnés de preuves.
 - Les fournisseurs et modèles disponibles sont configurables dans l’interface par rôle, avec une chaîne de secours par agent.
@@ -18,7 +21,8 @@ Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le har
 
 ## État
 
-Dépôt privé créé. Le premier vertical slice est en cours : cadrage local d’un projet OS, exigences priorisées et critères obligatoires, stockage SQLite et interface pixel art. La stack d’orchestration et les capacités Hermes restent à vérifier avant de figer l’architecture.
+Dépôt privé créé. Le premier incrément V0 est en développement : interface locale desktop sombre, création et reprise de projets, cadrage persistant en huit étapes. Les 21 tests automatisés actuels passent. Les providers connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison ne sont pas encore implémentés; ce n’est pas encore le V0 complet.
+
 
 ## Démarrage local de la tranche actuelle
 
@@ -39,5 +43,6 @@ python -m unittest discover -s tests -v
 - [`docs/PRODUCT.md`](docs/PRODUCT.md) — vision, périmètre et exigences V0
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — principes, composants envisagés et décisions ouvertes
 - [`docs/DELIVERY.md`](docs/DELIVERY.md) — ordre de réalisation et critères de validation
-- [`docs/UI_REDESIGN_PROPOSAL.md`](docs/UI_REDESIGN_PROPOSAL.md) — cahier des charges UI proposé, à valider avant redesign
+- [`docs/UI_DIRECTION.md`](docs/UI_DIRECTION.md) — direction UI approuvée et parcours de cadrage
+- [`docs/UI_REDESIGN_PROPOSAL.md`](docs/UI_REDESIGN_PROPOSAL.md) — proposition antérieure archivée
 - [`AGENTS.md`](AGENTS.md) — règles de travail pour les agents et contributeurs

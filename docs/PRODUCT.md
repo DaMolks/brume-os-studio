@@ -38,10 +38,12 @@ Ces points décrivent le périmètre visé, pas une preuve de compatibilité sur
 
 ### Interface
 
-- Construire une interface pixel art visible et structurante, animée, représentant une équipe de développement — pas un personnage isolé ni une décoration statique.
-- Ne présenter une animation comme activité réelle que si elle suit un état confirmé; distinguer clairement l’ambiance des états opérationnels.
-- Maintenir une hiérarchie claire et des actions lisibles, sans rendre le pixel art responsable d’une baisse d’accessibilité.
-- Adapter les parcours à l’écran mobile et à l’écran de bureau.
+- Thème sombre obligatoire; interface desktop moderne, flat, sobre et lisible. Pas de barre applicative conventionnelle en haut ou sur le côté.
+- Dock inférieur limité à Accueil, Projet et Paramètres. Le cadrage s’ouvre depuis le projet actif, pas depuis le dock.
+- Scène de bureau 3D centrale et décorative uniquement dans les écrans d’un projet, dont le cadrage : coordination, bureaux des agents, serveur/VM et pause.
+- Ne représenter une activité réelle que sur un état confirmé; aucun agent actif, quota, test ou résultat fictif.
+- Préserver l’accessibilité, le clavier, la réduction des animations et l’usage sur petits écrans.
+- Les huit étapes persistantes du cadrage sont spécifiées dans [`UI_DIRECTION.md`](UI_DIRECTION.md).
 
 ### Agents et modèles
 

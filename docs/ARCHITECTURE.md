@@ -12,9 +12,17 @@
 
 ## Première tranche technique (provisoire)
 
-Le premier parcours de cadrage utilise une page HTML/CSS/JavaScript sans dépendance de build, servie par un petit serveur Python standard; l’état est stocké dans SQLite hors du dépôt. Ce choix permet de tester le flux local Windows sans ajouter de dépendances avant l’étude des capacités d’orchestration. Il ne verrouille ni le moteur d’orchestration durable, ni les adaptateurs VM, ni la forme finale de l’application.
+Le premier incrément V0 utilise HTML/CSS/JavaScript sans dépendance de build, servi par un petit serveur Python standard; projets et brouillons de cadrage sont stockés dans SQLite hors du dépôt. L’interface est desktop-first et reprend la direction sombre validée. Cette coque locale permet de prouver création/reprise et cadrage multi-étapes sur Windows sans ajouter de dépendances. Elle ne verrouille ni l’orchestrateur, ni les adaptateurs VM, ni l’empaquetage natif final.
 
 Alternatives différées : une stack web avec dépendances de build (plus structurée pour une grande interface, mais plus coûteuse à installer maintenant) et un moteur d’orchestration externe (à comparer après l’inventaire réel Hermes/VM).
+
+### API et persistance du premier vertical slice
+
+- `GET /api/health`, `GET/POST /api/projects` et `GET/PUT /api/projects/{id}/framing` sont implémentés localement.
+- `projects` conserve l’identité du projet et ses exigences validées; `framing` conserve le brouillon des huit étapes, les réponses typées, l’étape courante, une révision et la date de validation.
+- Les mises à jour portent une révision attendue; un conflit renvoie HTTP 409 au lieu d’écraser une modification concurrente.
+- La validation du cadrage est distincte de la sauvegarde du brouillon et ne lance aucun agent.
+- Cette API n’intègre encore ni providers, ni workers, ni exécution VM, ni build Arch.
 
 ## Domaines fonctionnels envisagés
 
@@ -47,7 +55,7 @@ Ce sont des frontières de conception, pas encore des packages ou services impos
 - Produit spécialisé de création d’OS Linux; outil distinct de l’idée initiale de studio généraliste.
 - Premier parcours : OS de bureau basé sur Arch; serveur à terme.
 - PC Windows local d’abord; Intel/AMD généralistes, UEFI et BIOS/Legacy comme cible envisagée; ARM hors cible initiale.
-- Interface pixel art obligatoire et centrale.
+- Direction UI validée : thème sombre, interface flat desktop, pas de barre supérieure/latérale, dock inférieur Accueil/Projet/Paramètres, scène 3D de bureau décorative dans les projets seulement.
 - Exigences obligatoires accompagnées de critères vérifiables; aucun gate V0 si l’une échoue.
 - Deux VMs distinctes et essai graphique réel de l’agent avec preuves.
 - Fournisseurs/modèles configurés par l’utilisateur selon les rôles, avec secours configurable.

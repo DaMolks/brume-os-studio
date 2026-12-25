@@ -4,7 +4,7 @@
 - Lire `docs/PRODUCT.md`, `docs/ARCHITECTURE.md` et `docs/DELIVERY.md` avant de modifier le périmètre.
 - Ne pas présenter une proposition technique comme une décision validée. Consigner les choix et leurs raisons; signaler explicitement les inconnues.
 - Ne jamais élargir ou réduire silencieusement le périmètre. Mettre les idées hors périmètre au backlog et demander validation avant de changer une exigence obligatoire.
-- L’interface pixel art fait partie des exigences produit. Préserver la lisibilité, l’accessibilité et l’usage mobile; ne pas la réduire à des icônes ou à une décoration.
+- La direction UI validée est le thème sombre, flat moderne, sans barre supérieure ni latérale; le dock inférieur comporte Accueil, Projet et Paramètres, jamais Cadrage. La scène 3D de bureau est décorative et limitée aux écrans de projet. Voir `docs/UI_DIRECTION.md`. Cette décision remplace l’ancienne exigence visuelle de pixel art.
 - Aucun lancement de worker/agent autonome sans l’accord explicite de l’utilisateur pour ce lancement. Une tâche créée n’est pas une autorisation de l’exécuter.
 - Ne jamais publier une image ISO ou une release avant la validation explicite de la candidate par l’utilisateur.
 - Écrire un test ciblé avant le code de production, observer son échec, implémenter le minimum, puis exécuter le test et la suite pertinente.
