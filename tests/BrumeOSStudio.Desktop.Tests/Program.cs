@@ -2,8 +2,10 @@ namespace BrumeOSStudio.Desktop.Tests;
 
 internal static class Program
 {
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "chat") return RunFakeHermes(args);
+
         var tests = new (string Name, Action Run)[]
         {
             ("Profils indépendants", () => {
@@ -39,7 +41,35 @@ internal static class Program
             (nameof(ProjectCatalogQueryTests.FiltersProjectsByFramingState),
                 ProjectCatalogQueryTests.FiltersProjectsByFramingState),
             (nameof(ProjectCatalogQueryTests.SortsByCreationTimeOrNameWithoutMutatingSource),
-                ProjectCatalogQueryTests.SortsByCreationTimeOrNameWithoutMutatingSource)
+                ProjectCatalogQueryTests.SortsByCreationTimeOrNameWithoutMutatingSource),
+            (nameof(HermesReasoningSettingsTests.ExposesSupportedReasoningOptions),
+                HermesReasoningSettingsTests.ExposesSupportedReasoningOptions),
+            (nameof(HermesRouteEventJournalTests.JournalsRoutedEventsWithoutPromptOrProjectIds),
+                () => HermesRouteEventJournalTests.JournalsRoutedEventsWithoutPromptOrProjectIds().GetAwaiter().GetResult()),
+            (nameof(HermesModelRoutingTests.ProfileSettingsRoundTripAndResolveProjectOverrides),
+                HermesModelRoutingTests.ProfileSettingsRoundTripAndResolveProjectOverrides),
+            (nameof(HermesModelRoutingTests.RejectsProjectPrimaryDuplicatedInInheritedFallbacks),
+                HermesModelRoutingTests.RejectsProjectPrimaryDuplicatedInInheritedFallbacks),
+            (nameof(HermesModelRoutingTests.CommandFactoryAddsReasoningWithoutBreakingLegacySignature),
+                HermesModelRoutingTests.CommandFactoryAddsReasoningWithoutBreakingLegacySignature),
+            (nameof(HermesModelRoutingTests.RoutesQuotaFailureToFallbackWithSamePrompt),
+                () => HermesModelRoutingTests.RoutesQuotaFailureToFallbackWithSamePrompt().GetAwaiter().GetResult()),
+            (nameof(HermesModelRoutingTests.ReturnsToPrimaryOnTheNextRequest),
+                () => HermesModelRoutingTests.ReturnsToPrimaryOnTheNextRequest().GetAwaiter().GetResult()),
+            (nameof(HermesModelRoutingTests.RouterUsesProjectOverrideForPrimaryAndFallbacks),
+                () => HermesModelRoutingTests.RouterUsesProjectOverrideForPrimaryAndFallbacks().GetAwaiter().GetResult()),
+            (nameof(HermesModelRoutingTests.DoesNotFallbackForUnclassifiedFailures),
+                () => HermesModelRoutingTests.DoesNotFallbackForUnclassifiedFailures().GetAwaiter().GetResult()),
+            (nameof(HermesModelRoutingTests.AppliesProfileTimeoutAndPreservesUserCancellation),
+                () => HermesModelRoutingTests.AppliesProfileTimeoutAndPreservesUserCancellation().GetAwaiter().GetResult()),
+            (nameof(HermesModelRoutingTests.ClassifiesQuotaAndRateErrorsWithoutEchoingProviderText),
+                HermesModelRoutingTests.ClassifiesQuotaAndRateErrorsWithoutEchoingProviderText),
+            (nameof(HermesModelRoutingTests.IsolatedProfileStoreUsesOnlyItsTemporaryDirectory),
+                HermesModelRoutingTests.IsolatedProfileStoreUsesOnlyItsTemporaryDirectory),
+            (nameof(HermesUsageTrackingTests.ParsesReportedTokenUsageWithoutInventingMissingCounts),
+                HermesUsageTrackingTests.ParsesReportedTokenUsageWithoutInventingMissingCounts),
+            (nameof(HermesUsageTrackingTests.RoutesUsageToProjectScopedJournalWithoutPromptsOrProjectIds),
+                () => HermesUsageTrackingTests.RoutesUsageToProjectScopedJournalWithoutPromptsOrProjectIds().GetAwaiter().GetResult())
         };
         var failed = 0;
         foreach (var test in tests)
@@ -57,5 +87,40 @@ internal static class Program
         }
         Console.WriteLine($"{tests.Length - failed}/{tests.Length} tests passed");
         return failed == 0 ? 0 : 1;
+    }
+
+    private static int RunFakeHermes(string[] args)
+    {
+        Console.InputEncoding = new System.Text.UTF8Encoding(false);
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        var modelIndex = Array.IndexOf(args, "--model");
+        var model = modelIndex >= 0 && modelIndex + 1 < args.Length ? args[modelIndex + 1] : "default-model";
+        var reasoningIndex = Array.IndexOf(args, "--reasoning");
+        var reasoning = reasoningIndex >= 0 && reasoningIndex + 1 < args.Length
+            ? "|reasoning=" + args[reasoningIndex + 1]
+            : "";
+        var prompt = Console.In.ReadToEnd();
+        if (model == "slow-model")
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(8));
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                type = "result", exit_code = 0, text = model + "|" + prompt + reasoning,
+                tokens = new { input = prompt.Length, output = 7, total = prompt.Length + 7, cache_read = 0, cache_write = 0 }
+            }));
+            return 0;
+        }
+        if (model == "quota-primary")
+        {
+            Console.WriteLine("{\"type\":\"result\",\"exit_code\":1," +
+                "\"error\":{\"type\":\"insufficient_quota\",\"message\":\"synthetic test error\"}}");
+            return 1;
+        }
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            type = "result", exit_code = 0, text = model + "|" + prompt + reasoning,
+            tokens = new { input = prompt.Length, output = 7, total = prompt.Length + 7, cache_read = 0, cache_write = 0 }
+        }));
+        return 0;
     }
 }
