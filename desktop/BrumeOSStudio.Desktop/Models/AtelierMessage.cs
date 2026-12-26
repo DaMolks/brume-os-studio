@@ -11,7 +11,9 @@ public sealed record AtelierMessage(
 public sealed record FramingProposal(
     [property: JsonPropertyName("step")] int Step,
     [property: JsonPropertyName("text")] string Text,
-    [property: JsonPropertyName("kind")] string Kind = "proposal");
+    [property: JsonPropertyName("kind")] string Kind = "proposal",
+    [property: JsonPropertyName("previous_text")] string? PreviousText = null,
+    [property: JsonPropertyName("previous_kind")] string? PreviousKind = null);
 
 public sealed record AtelierAssistantTurn(
     string Reply,

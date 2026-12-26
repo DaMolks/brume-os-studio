@@ -19,6 +19,7 @@ public partial class MainWindow
     private string _atelierComposerDraft = "";
     private string _atelierStatus = "";
     private bool _atelierSending;
+    private bool _atelierShowingSynthesis;
 
     private async Task ShowAtelierAsync()
     {
@@ -29,6 +30,7 @@ public partial class MainWindow
             _atelierComposerDraft = _atelierStore.LoadDraft(_selectedProject.Id);
             _atelierDraft = await _api.GetFramingAsync(_selectedProject.Id, _atelierLifetime.Token);
             _atelierStatus = "";
+            _atelierShowingSynthesis = false;
             ShowAtelier();
         }
         catch (OperationCanceledException) when (_atelierLifetime.IsCancellationRequested)
@@ -42,7 +44,7 @@ public partial class MainWindow
 
     private void ShowAtelier()
     {
-        Navigate("atelier", BuildAtelierView());
+        Navigate("atelier", _atelierShowingSynthesis ? BuildAtelierSynthesisView() : BuildAtelierView());
         DockBar.IsEnabled = !_atelierSending;
     }
 
@@ -56,10 +58,23 @@ public partial class MainWindow
     {
         if (_selectedProject is null) return BuildHomeView();
         var panel = new DockPanel { MaxWidth = 850, Margin = new Thickness(24,8,24,0) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        var synthesis = new Button
+        {
+            Content = "Synthèse",
+            Background = Brushes.Transparent,
+            Foreground = Ink("Accent"),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsEnabled = !_atelierSending
+        };
+        synthesis.Click += (_, _) => { _atelierShowingSynthesis = true; ShowAtelier(); };
+        AutomationProperties.SetName(synthesis, "Afficher la synthèse structurée du cadrage");
+        actions.Children.Add(synthesis);
         var edit = new Button { Content = "Édition directe", Background = Brushes.Transparent, Foreground = Ink("Accent") };
         edit.Click += async (_, _) => await OpenFramingAsync();
         edit.IsEnabled = !_atelierSending;
-        var header = Row(_selectedProject.Name + "   ›   Cadrage", edit);
+        actions.Children.Add(edit);
+        var header = Row(_selectedProject.Name + "   ›   Cadrage", actions);
         DockPanel.SetDock(header, Dock.Top);
         panel.Children.Add(header);
         var compose = new StackPanel();
@@ -75,6 +90,7 @@ public partial class MainWindow
         send.IsEnabled = available && !_atelierSending;
         if (!first && !_atelierSending)
         {
+            compose.Children.Add(FieldLabel("Réponse libre"));
             compose.Children.Add(_atelierMessageInput);
             var input = _atelierMessageInput;
             var projectId = _selectedProject.Id;
@@ -128,12 +144,187 @@ public partial class MainWindow
         return panel;
     }
 
+    private UIElement BuildAtelierSynthesisView()
+    {
+        if (_selectedProject is null || _atelierDraft is null)
+            return BuildAtelierView();
+
+        var synthesis = FramingSynthesisBuilder.Build(_selectedProject, _atelierDraft);
+        var panel = new DockPanel { MaxWidth = 850, Margin = new Thickness(24, 8, 24, 0) };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+
+        var back = new Button
+        {
+            Content = "Retour au dialogue",
+            Background = Brushes.Transparent,
+            Foreground = Ink("Accent"),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsEnabled = !_atelierSending
+        };
+        back.Click += (_, _) => { _atelierShowingSynthesis = false; ShowAtelier(); };
+        actions.Children.Add(back);
+
+        var edit = new Button
+        {
+            Content = "Modifier les réponses",
+            Background = Brushes.Transparent,
+            Foreground = Ink("Accent"),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsEnabled = !_atelierSending
+        };
+        edit.Click += async (_, _) =>
+        {
+            _atelierShowingSynthesis = false;
+            await OpenFramingAsync();
+        };
+        actions.Children.Add(edit);
+
+        var copy = new Button
+        {
+            Content = "Copier pour transmission",
+            Background = Ink("SurfaceRaised"),
+            IsEnabled = !_atelierSending
+        };
+        AutomationProperties.SetName(copy, "Copier le cahier de cadrage pour le transmettre manuellement");
+        copy.Click += (_, _) =>
+        {
+            try
+            {
+                Clipboard.SetText(FramingSynthesisBuilder.BuildStructuredBrief(_selectedProject, _atelierDraft));
+                _atelierStatus = "Dossier copié localement. Aucun destinataire ne le reçoit automatiquement.";
+            }
+            catch (Exception)
+            {
+                _atelierStatus = "Copie impossible; le cadrage enregistré n’a pas été modifié.";
+            }
+            ShowAtelier();
+        };
+        actions.Children.Add(copy);
+
+        var header = Row(_selectedProject.Name + "   ›   Synthèse du cadrage", actions);
+        DockPanel.SetDock(header, Dock.Top);
+        panel.Children.Add(header);
+
+        var content = new StackPanel();
+        content.Children.Add(SectionPageHeading("Cahier de cadrage"));
+        content.Children.Add(Muted(synthesis.IsValidated ? "Cadrage validé" : "Brouillon · non validé"));
+        content.Children.Add(FieldLabel("Mission du projet"));
+        content.Children.Add(Paragraph(string.IsNullOrWhiteSpace(synthesis.Mission)
+            ? "Aucune mission enregistrée."
+            : synthesis.Mission));
+        content.Children.Add(FieldLabel($"Couverture de contenu · {synthesis.CoveredSectionCount}/7 rubriques renseignées"));
+        content.Children.Add(Muted("Indicateur de présence uniquement : il ne valide ni la cohérence ni les décisions."));
+        content.Children.Add(Muted("La copie reste locale; aucune transmission automatique n’est configurée."));
+        if (_atelierStatus.Length > 0) content.Children.Add(Muted(_atelierStatus));
+
+        foreach (var section in synthesis.Sections)
+        {
+            content.Children.Add(SectionPageHeading($"{section.Step}. {section.Title}"));
+            content.Children.Add(FieldLabel(section.KindLabel));
+            content.Children.Add(Paragraph(string.IsNullOrWhiteSpace(section.Text)
+                ? "Aucune réponse enregistrée."
+                : section.Text));
+
+            if (section.Step == 5)
+            {
+                content.Children.Add(FieldLabel("Données techniques structurées"));
+                content.Children.Add(Paragraph($"Distribution : {DisplayValue(synthesis.BaseDistribution)}\n" +
+                    $"Cibles CPU : {DisplayValues(synthesis.CpuTargets)}\n" +
+                    $"Démarrage : {DisplayValues(synthesis.BootModes.Select(FormatBootMode))}"));
+            }
+            else if (section.Step == 7)
+            {
+                content.Children.Add(FieldLabel("Exigences et critères d’acceptation"));
+                if (synthesis.Requirements.Count == 0)
+                {
+                    content.Children.Add(Paragraph("Aucune exigence enregistrée."));
+                }
+                else
+                {
+                    foreach (var requirement in synthesis.Requirements)
+                    {
+                        content.Children.Add(FieldLabel($"{DisplayValue(requirement.Title)} · {requirement.PriorityLabel}"));
+                        content.Children.Add(Paragraph($"Critère d’acceptation : {DisplayValue(requirement.Acceptance)}"));
+                    }
+                }
+            }
+        }
+
+        content.Children.Add(SectionPageHeading("À reprendre sans décision implicite"));
+        if (synthesis.UnresolvedSteps.Count == 0)
+        {
+            content.Children.Add(Paragraph("Aucune réponse non décisionnelle détectée dans les sections renseignées."));
+        }
+        else
+        {
+            foreach (var step in synthesis.UnresolvedSteps)
+            {
+                var section = synthesis.Sections[step - 1];
+                content.Children.Add(FieldLabel($"{section.Title} · {section.KindLabel}"));
+                content.Children.Add(Paragraph(section.Text));
+            }
+        }
+
+        panel.Children.Add(new ScrollViewer
+        {
+            Content = content,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+        return panel;
+    }
+
+    private static string DisplayValue(string value) =>
+        string.IsNullOrWhiteSpace(value) ? "Non renseigné" : value;
+
+    private static string DisplayValues(IEnumerable<string> values)
+    {
+        var items = values.ToArray();
+        return items.Length == 0 ? "Non renseigné" : string.Join(", ", items);
+    }
+
+    private static string FormatBootMode(string value) => value.Trim().ToLowerInvariant() switch
+    {
+        "uefi" => "UEFI",
+        "bios_legacy" => "BIOS / Legacy",
+        _ => value
+    };
+
     private UIElement BuildProposalCard(FramingProposal proposal)
     {
         var content = new StackPanel();
+        if (!FramingProposalRevision.IsEditableStep(proposal.Step))
+        {
+            content.Children.Add(FieldLabel("Proposition non applicable"));
+            content.Children.Add(Paragraph(proposal.Text));
+            content.Children.Add(Muted("La synthèse et la validation ne sont pas des cibles modifiables."));
+            return new Border
+            {
+                BorderBrush = Ink("Accent"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12),
+                Margin = new Thickness(0, 0, 0, 2),
+                Child = content
+            };
+        }
+
         content.Children.Add(FieldLabel($"Proposition · {StepTitles[proposal.Step - 1]}"));
+        content.Children.Add(FieldLabel($"Choix initial · {FramingProposalRevision.KindLabel(proposal.PreviousKind)}"));
+        content.Children.Add(Paragraph(string.IsNullOrWhiteSpace(proposal.PreviousText)
+            ? "Aucun choix enregistré."
+            : proposal.PreviousText));
+        content.Children.Add(FieldLabel("Nouvelle formulation proposée"));
         content.Children.Add(Paragraph(proposal.Text));
-        if (_atelierDraft?.ValidatedAt is not null)
+        if (proposal.PreviousText is null || proposal.PreviousKind is null)
+        {
+            content.Children.Add(Muted("Cette ancienne proposition n’a pas de référence complète au choix initial. Demande une nouvelle proposition avant de l’appliquer."));
+        }
+        else if (_atelierDraft is null || !FramingProposalRevision.MatchesCurrentAnswer(_atelierDraft, proposal))
+        {
+            content.Children.Add(Muted("Le choix a changé depuis cette proposition. Demande une nouvelle proposition; aucune réponse ne sera écrasée."));
+        }
+        else if (_atelierDraft.ValidatedAt is not null)
         {
             content.Children.Add(Muted("Cadrage validé : cette proposition ne peut pas être appliquée."));
         }
@@ -204,7 +395,7 @@ public partial class MainWindow
             var prompt = AtelierCoordinator.BuildPrompt(project, _atelierDraft, previousMessages, text);
             var response = await provider.CompleteAsync(prompt, request.Token);
             responseReceived = true;
-            var turn = AtelierCoordinator.ParseResponse(response);
+            var turn = AtelierCoordinator.ParseResponse(response, _atelierDraft);
             var assistantMessage = new AtelierMessage("assistant", turn.Reply, DateTimeOffset.UtcNow, turn.Proposal);
             _atelierMessages.Add(assistantMessage);
             try
@@ -239,6 +430,12 @@ public partial class MainWindow
     private async Task ApplyAtelierProposalAsync(FramingProposal proposal)
     {
         if (_api is null || _selectedProject is null) return;
+        if (!FramingProposalRevision.IsEditableStep(proposal.Step))
+        {
+            _atelierStatus = "La synthèse et la validation ne peuvent pas recevoir de proposition.";
+            ShowAtelier();
+            return;
+        }
         var project = _selectedProject;
         FramingDraftDto current;
         try
@@ -261,13 +458,21 @@ public partial class MainWindow
             ShowAtelier();
             return;
         }
-        var existingText = current.Answers.ElementAtOrDefault(proposal.Step - 1)?.Text;
-        var replacementNotice = string.IsNullOrWhiteSpace(existingText)
-            ? "Une réponse existante à cette étape sera remplacée si elle en contient une."
-            : "La réponse actuellement enregistrée à cette étape sera remplacée.";
+        if (!FramingProposalRevision.MatchesCurrentAnswer(current, proposal))
+        {
+            _atelierDraft = current;
+            _atelierStatus = proposal.PreviousText is null || proposal.PreviousKind is null
+                ? "Cette ancienne proposition n’a pas de référence complète au choix initial; demande une nouvelle proposition."
+                : "Le choix a changé depuis cette proposition; elle n’a pas été appliquée. Demande une nouvelle proposition.";
+            ShowAtelier();
+            return;
+        }
+        var existingText = string.IsNullOrWhiteSpace(proposal.PreviousText)
+            ? "Aucun choix enregistré."
+            : proposal.PreviousText;
         var consent = MessageBox.Show(
             this,
-            $"Copier cette proposition dans le brouillon de l’étape {proposal.Step} ?\n{replacementNotice}\n\nLe cadrage ne sera pas validé et aucune exécution ne sera lancée.",
+            $"Réviser le choix de l’étape {proposal.Step} ?\n\nStatut actuel : {FramingProposalRevision.KindLabel(proposal.PreviousKind)}\nChoix actuel :\n{existingText}\n\nNouvelle formulation :\n{proposal.Text}\n\nLa modification ne sera appliquée qu’après cet accord. Le cadrage ne sera pas validé et aucune exécution ne sera lancée.",
             "Appliquer une proposition",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question,
