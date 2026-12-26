@@ -216,3 +216,204 @@ class PlanRequirementsService:
             )
 
         return list(affected.values())
+
+    def list_requirement_summaries(
+        self,
+        plan_id: str,
+        *,
+        requirement_id: str | None = None,
+        status: str | None = None,
+    ) -> list[dict]:
+        """Expose l’état des tâches par exigence, sans modifier les registres."""
+        plan = self.planning_store.get_plan(plan_id)
+        if plan is None:
+            raise LookupError("Plan introuvable.")
+
+        all_tasks = self.planning_store.list_tasks(plan_id)
+        filtered_task_ids = {
+            task["id"]
+            for task in self.planning_store.list_tasks(
+                plan_id, requirement_id=requirement_id, status=status
+            )
+        }
+        task_by_id = {task["id"]: task for task in all_tasks}
+
+        with self._planning_session() as connection:
+            rows = connection.execute(
+                """SELECT link.requirement_id, link.requirement_revision,
+                          task.id AS task_id, task.title AS task_title, task.position
+                   FROM planning_requirement_links AS link
+                   JOIN planning_tasks AS task
+                     ON task.plan_id = link.plan_id AND task.id = link.task_id
+                   WHERE link.plan_id = ?
+                   ORDER BY task.position, link.requirement_id""",
+                (plan_id,),
+            ).fetchall()
+
+        if not rows:
+            return []
+
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.requirements_store.list_requirements(
+                plan["project_id"], include_deleted=True
+            )
+        }
+        links_by_requirement: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            links_by_requirement.setdefault(row["requirement_id"], []).append(row)
+
+        summaries = []
+        status_order = (
+            "pending",
+            "in_progress",
+            "blocked",
+            "completed",
+            "failed",
+            "cancelled",
+        )
+        for linked_requirement_id, linked_rows in links_by_requirement.items():
+            matching_rows = [
+                row for row in linked_rows if row["task_id"] in filtered_task_ids
+            ]
+            if not matching_rows:
+                continue
+
+            current = requirements.get(linked_requirement_id)
+            linked_revision = linked_rows[0]["requirement_revision"]
+            current_revision = None if current is None else current["revision"]
+            if current is None:
+                revision_status = "missing"
+            elif current["deleted_at"] is not None:
+                revision_status = "deleted"
+            elif current_revision == linked_revision:
+                revision_status = "current"
+            else:
+                revision_status = "stale"
+
+            status_counts = {task_status: 0 for task_status in status_order}
+            for row in linked_rows:
+                status_counts[task_by_id[row["task_id"]]["status"]] += 1
+
+            task_summaries = []
+            blockers = []
+            remaining_dependencies = []
+            for row in matching_rows:
+                task = task_by_id[row["task_id"]]
+                outstanding = [
+                    {
+                        "task_id": dependency_id,
+                        "task_title": task_by_id[dependency_id]["title"],
+                        "status": task_by_id[dependency_id]["status"],
+                    }
+                    for dependency_id in task["dependencies"]
+                    if task_by_id[dependency_id]["status"] != "completed"
+                ]
+                reasons = []
+                user_actions = []
+                if task["status"] == "blocked" and task["blocker"]:
+                    reasons.append({"type": "blocker", "message": task["blocker"]})
+                    blockers.append(
+                        {
+                            "task_id": task["id"],
+                            "task_title": task["title"],
+                            "reason": task["blocker"],
+                        }
+                    )
+                    user_actions.append("resolve_blocker")
+                if outstanding:
+                    dependency_ids = [dependency["task_id"] for dependency in outstanding]
+                    reasons.append(
+                        {
+                            "type": "dependencies_remaining",
+                            "task_ids": dependency_ids,
+                        }
+                    )
+                    user_actions.append("complete_dependencies")
+                    remaining_dependencies.extend(
+                        {
+                            "task_id": task["id"],
+                            "task_title": task["title"],
+                            "dependency_id": dependency["task_id"],
+                            "dependency_title": dependency["task_title"],
+                            "dependency_status": dependency["status"],
+                        }
+                        for dependency in outstanding
+                    )
+                if task["status"] == "failed" and task["result"]:
+                    reasons.append({"type": "failure", "message": task["result"]})
+
+                task_summaries.append(
+                    {
+                        "task_id": task["id"],
+                        "task_title": task["title"],
+                        "status": task["status"],
+                        "blocker": task["blocker"],
+                        "remaining_dependencies": outstanding,
+                        "reasons": reasons,
+                        "user_actions": user_actions,
+                    }
+                )
+
+            reasons = []
+            user_actions = []
+            if revision_status in {"stale", "deleted", "missing"}:
+                change_note = None
+                if current is not None:
+                    history = self.requirements_store.list_history(
+                        plan["project_id"], linked_requirement_id
+                    )
+                    current_revision_entry = next(
+                        (
+                            entry
+                            for entry in reversed(history)
+                            if entry["revision"] == current_revision
+                        ),
+                        None,
+                    )
+                    if current_revision_entry is not None:
+                        change_note = current_revision_entry["change_note"]
+                reason_type = (
+                    "requirement_revision"
+                    if revision_status == "stale"
+                    else "requirement_unavailable"
+                )
+                default_message = {
+                    "stale": "L’exigence a changé depuis la révision liée au plan.",
+                    "deleted": "L’exigence liée au plan a été retirée.",
+                    "missing": "L’exigence liée au plan est introuvable.",
+                }[revision_status]
+                reasons.append(
+                    {
+                        "type": reason_type,
+                        "message": change_note or default_message,
+                        "linked_revision": linked_revision,
+                        "current_revision": current_revision,
+                    }
+                )
+                user_actions.append(
+                    "review_requirement_revision"
+                    if revision_status == "stale"
+                    else "review_removed_requirement"
+                )
+
+            summaries.append(
+                {
+                    "requirement_id": linked_requirement_id,
+                    "requirement_title": None if current is None else current["title"],
+                    "requirement_validation_status": (
+                        None if current is None else current["validation_status"]
+                    ),
+                    "linked_revision": linked_revision,
+                    "current_revision": current_revision,
+                    "revision_status": revision_status,
+                    "status_counts": status_counts,
+                    "tasks": task_summaries,
+                    "blockers": blockers,
+                    "remaining_dependencies": remaining_dependencies,
+                    "reasons": reasons,
+                    "user_actions": user_actions,
+                }
+            )
+
+        return summaries
