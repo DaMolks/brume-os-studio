@@ -14,12 +14,13 @@ public sealed class LocalBackendHost : IDisposable
     public async Task<Uri> StartOrReuseAsync(CancellationToken cancellationToken = default)
     {
         var existing = new Uri("http://127.0.0.1:8765/");
-        if (await IsHealthyAsync(existing, cancellationToken))
+        var storage = Environment.GetEnvironmentVariable("BRUME_OS_DATA_DIR");
+        if (string.IsNullOrWhiteSpace(storage) && await IsHealthyAsync(existing, cancellationToken))
             return existing;
 
         var repositoryRoot = FindRepositoryRoot();
         var port = FindFreePort();
-        var dataDirectory = Path.Combine(
+        var dataDirectory = !string.IsNullOrWhiteSpace(storage) ? storage : Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrumeOSStudio");
         Directory.CreateDirectory(dataDirectory);
 

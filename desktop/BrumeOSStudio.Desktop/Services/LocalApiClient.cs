@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using BrumeOSStudio.Desktop.Models;
 
@@ -24,7 +25,8 @@ public sealed class LocalApiClient(Uri baseAddress) : IDisposable
     public async Task<ProjectDto> CreateProjectDraftAsync(string name, string mission, CancellationToken cancellationToken = default)
     {
         var payload = new { draft = true, name, mission };
-        using var response = await _http.PostAsJsonAsync("api/projects", payload, JsonOptions, cancellationToken);
+        using var body = JsonBody(payload);
+        using var response = await _http.PostAsync("api/projects", body, cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(ReadError(content, $"Création impossible ({(int)response.StatusCode})."));
@@ -63,8 +65,9 @@ public sealed class LocalApiClient(Uri baseAddress) : IDisposable
             }).ToList(),
             validate
         };
-        using var response = await _http.PutAsJsonAsync(
-            $"api/projects/{Uri.EscapeDataString(projectId)}/framing", payload, JsonOptions, cancellationToken);
+        using var body = JsonBody(payload);
+        using var response = await _http.PutAsync(
+            $"api/projects/{Uri.EscapeDataString(projectId)}/framing", body, cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
         if (response.StatusCode == HttpStatusCode.Conflict)
             throw new FramingConflictException(ReadError(content, "Le cadrage a changé ailleurs. Recharge avant de continuer."));
@@ -73,6 +76,10 @@ public sealed class LocalApiClient(Uri baseAddress) : IDisposable
         return JsonSerializer.Deserialize<FramingDraftDto>(content, JsonOptions)
             ?? throw new InvalidOperationException("Réponse d’enregistrement invalide.");
     }
+
+    // Le serveur local lit Content-Length, sans décodage du transfert par blocs.
+    private static StringContent JsonBody<T>(T payload) =>
+        new(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
 
     private static string ReadError(string json, string fallback)
     {

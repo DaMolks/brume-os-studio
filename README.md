@@ -21,7 +21,7 @@ Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le har
 
 ## État
 
-Le premier incrément du logiciel Windows natif est en développement : shell WPF (.NET 10), création/reprise de projets et cadrage persistant en huit étapes, avec API Python locale interne et SQLite sous `%LOCALAPPDATA%`. Le dock natif contient uniquement Accueil, Projet et Paramètres; aucun navigateur ni WebView2 n’est utilisé. L’illustration actuelle dans Projet est un placeholder 2D décoratif; la scène 3D finalisée reste à faire. Les providers connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison restent à implémenter : ce n’est pas encore le V0 complet.
+Le premier incrément du logiciel Windows natif est en développement : shell WPF (.NET 10), création/reprise de projets et cadrage persistant en huit étapes, avec API Python locale interne et SQLite sous `%LOCALAPPDATA%`. Le dock natif contient uniquement Accueil, Projet et Paramètres; aucun navigateur ni WebView2 n’est utilisé. Projet et Cadrage utilisent la vue isométrique statique de la maquette approuvée, pas un moteur 3D temps réel. Les providers connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison restent à implémenter : ce n’est pas encore le V0 complet.
 
 ## Démarrage local de la tranche actuelle
 

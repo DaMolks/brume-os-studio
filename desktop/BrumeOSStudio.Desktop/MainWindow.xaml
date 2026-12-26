@@ -1,23 +1,89 @@
 <Window x:Class="BrumeOSStudio.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Brume OS Studio" Width="1440" Height="920" MinWidth="980" MinHeight="700"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
-        Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI" Loaded="Window_Loaded" Closed="Window_Closed">
-  <Grid Margin="28,24,28,18">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="*" />
-      <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>
-    <ContentControl x:Name="ViewHost" Grid.Row="0" />
-    <Border Grid.Row="1" Margin="0,18,0,0" Padding="12,10"
-            Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
-            BorderThickness="1" CornerRadius="18" HorizontalAlignment="Center">
-      <StackPanel Orientation="Horizontal">
-        <Button Content="Accueil" MinWidth="150" Margin="4" Click="Home_Click" />
-        <Button Content="Projet" MinWidth="150" Margin="4" Click="Project_Click" />
-        <Button Content="Paramètres" MinWidth="150" Margin="4" Click="Settings_Click" />
+        Title="Brume OS Studio" Icon="Assets/Mark.png" MinWidth="370" MinHeight="290" WindowStartupLocation="Manual" Background="{StaticResource AppBackground}"
+        Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+        Loaded="Window_Loaded" Closed="Window_Closed">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="32" ResizeBorderThickness="5" GlassFrameThickness="0"
+                  CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <Window.Resources>
+    <Style x:Key="CaptionButton" TargetType="Button">
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Surface" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{StaticResource SurfaceRaisedBrush}"/>
+                <Setter Property="Foreground" Value="White"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="Tag" Value="Close"/>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="Surface" Property="Background" Value="#C42B1C"/>
+              </MultiTrigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.7"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <DockPanel.Style>
+      <Style TargetType="DockPanel">
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+            <Setter Property="Margin" Value="{x:Static SystemParameters.WindowResizeBorderThickness}"/>
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </DockPanel.Style>
+    <Grid DockPanel.Dock="Top" Background="Transparent" Height="37">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Réduire" Click="Minimize_Click"/>
+        <Button Click="Maximize_Click">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+              <Setter Property="Content" Value="&#xE922;"/>
+              <Setter Property="ToolTip" Value="Agrandir"/>
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                  <Setter Property="Content" Value="&#xE923;"/>
+                  <Setter Property="ToolTip" Value="Restaurer"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+        <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Tag="Close" ToolTip="Fermer" Click="Close_Click"/>
       </StackPanel>
-    </Border>
-  </Grid>
+    </Grid>
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <ContentControl x:Name="ViewHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      <Border Grid.Row="1" Margin="0,8,0,14" Padding="5" Background="{StaticResource SurfaceBrush}"
+              BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" x:Name="DockBar" IsEnabled="False">
+          <Button x:Name="HomeNav" Content="Accueil" Tag="&#xE80F;" Click="Home_Click"/>
+          <Button x:Name="ProjectNav" Content="Projet" Tag="&#xE8B7;" Click="Project_Click"/>
+          <Button x:Name="SettingsNav" Content="Paramètres" Tag="&#xE713;" Click="Settings_Click"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
 </Window>

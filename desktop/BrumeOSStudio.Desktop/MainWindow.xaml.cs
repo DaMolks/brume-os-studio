@@ -1,7 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using System.Windows.Automation;
+using System.Windows.Media.Imaging;
 using BrumeOSStudio.Desktop.Models;
 using BrumeOSStudio.Desktop.Services;
 
@@ -39,11 +40,19 @@ public partial class MainWindow : Window
     private ProjectDto? _selectedProject;
     private FramingDraftDto? _draft;
     private bool _loaded;
+    private bool _saved;
     private string _currentView = "home";
 
     public MainWindow()
     {
         InitializeComponent();
+        if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\BrumeOSStudio", "TextSize", 14) is 16)
+            FontSize = 16;
+        SizeChanged += (_, _) =>
+        {
+            foreach (Button b in DockBar.Children)
+                b.Padding = new Thickness(ActualWidth < 470 ? 5 : 20, 9, ActualWidth < 470 ? 5 : 20, 9);
+        };
         ViewHost.Content = BuildLoadingView();
     }
 
@@ -81,161 +90,202 @@ public partial class MainWindow : Window
     {
         var panel = PagePanel();
         panel.Children.Add(PageHeading("Le service local n’a pas démarré", error));
-        panel.Children.Add(Paragraph("L’application WPF est lancée, mais son backend local Python est indisponible. Lance-la depuis le dépôt Brume OS Studio avec Python installé."));
+        panel.Children.Add(Paragraph("Vérifie que Python est installé, puis relance Brume OS Studio."));
         return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    private void ShowHome()
+    private void Navigate(string view, UIElement page)
     {
-        _currentView = "home";
-        ViewHost.Content = BuildHomeView();
+        _currentView = view;
+        DockBar.IsEnabled = true;
+        ProjectNav.IsEnabled = _projects.Count > 0;
+        var active = view switch { "settings" => SettingsNav, "home" => HomeNav, _ => ProjectNav };
+        foreach (Button button in DockBar.Children)
+        {
+            button.Background = button == active ? Ink("AccentDark") : Brushes.Transparent;
+            button.Foreground = Ink(button == active ? "Accent" : "Muted");
+            button.FontWeight = button == active ? FontWeights.SemiBold : FontWeights.Normal;
+            AutomationProperties.SetItemStatus(button, button == active ? "Page active" : "");
+        }
+        ViewHost.Content = page;
     }
 
-    private void ShowProject()
-    {
-        _currentView = "project";
-        ViewHost.Content = BuildProjectView();
-    }
-
-    private void ShowFraming()
-    {
-        _currentView = "framing";
-        ViewHost.Content = BuildFramingView();
-    }
+    private void ShowHome() => Navigate("home", BuildHomeView());
+    private void ShowProject() => Navigate("project", BuildProjectView());
+    private void ShowFraming() => Navigate("framing", BuildFramingView());
 
     private void ShowSettings()
     {
-        _currentView = "settings";
         var panel = PagePanel();
-        panel.Children.Add(PageHeading("Paramètres", "Réglages disponibles dans cette tranche locale."));
-        panel.Children.Add(Card(new StackPanel
+        panel.Children.Add(Brand("Paramètres"));
+        panel.Children.Add(SectionPageHeading("Interface"));
+        var choices = new WrapPanel();
+        foreach (var (size, label) in new[] { (14, "Standard"), (16, "Grand texte") })
         {
-            Children =
+            var radio = new RadioButton { Content = label, IsChecked = FontSize == size };
+            radio.Checked += (_, _) =>
             {
-                SectionPageHeading("Intégrations"),
-                Paragraph("Les fournisseurs de modèles, les agents, l’orchestration et les VMs ne sont pas encore intégrés. Aucun état de connexion ou quota n’est simulé.")
-            }
-        }));
-        ViewHost.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                try
+                {
+                    using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\BrumeOSStudio");
+                    key.SetValue("TextSize", size);
+                    FontSize = size;
+                }
+                catch (Exception error) { ShowError(error); ShowSettings(); }
+            };
+            choices.Children.Add(radio);
+        }
+        panel.Children.Add(Row("Taille du texte", choices));
+        panel.Children.Add(SectionPageHeading("Intégrations"));
+        foreach (var label in new[] { "Fournisseurs de modèles", "Agents et orchestration", "Machines virtuelles" })
+            panel.Children.Add(Row(label, Muted("Indisponible")));
+        Navigate("settings", Page(panel, 820));
     }
 
     private UIElement BuildHomeView()
     {
         var panel = PagePanel();
-        panel.Children.Add(PageHeading("Brume OS Studio", "Atelier local de création d’OS Linux — version de développement Windows."));
-
-        var columns = new Grid { Margin = new Thickness(0, 10, 0, 0) };
-        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
-        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.9, GridUnitType.Star) });
-
-        var projectList = new StackPanel();
-        projectList.Children.Add(SectionPageHeading("Projets locaux"));
-        if (_projects.Count == 0)
+        var hero = new Grid();
+        var lake = Picture("Lake");
+        lake.HorizontalAlignment = HorizontalAlignment.Right;
+        hero.Children.Add(lake);
+        var intro = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        intro.Children.Add(Brand("Brume OS Studio"));
+        var create = PrimaryButton("Créer un projet", (_, _) => ShowCreation());
+        create.Tag = "\uE710";
+        intro.Children.Add(create);
+        hero.Children.Add(intro);
+        hero.SizeChanged += (_, _) =>
         {
-            projectList.Children.Add(Paragraph("Aucun projet pour l’instant. Crée un projet à droite pour commencer son cadrage."));
-        }
+            lake.Width = hero.ActualWidth * .66;
+            lake.Opacity = hero.ActualWidth < 610 ? .25 : 1;
+            hero.Height = Math.Clamp(hero.ActualWidth * .25, 148, 300);
+        };
+        panel.Children.Add(hero);
+        panel.Children.Add(SectionPageHeading("Projets locaux"));
+        if (_projects.Count == 0) panel.Children.Add(Paragraph("Aucun projet enregistré."));
         foreach (var project in _projects)
         {
-            var row = new Grid { Margin = new Thickness(0, 0, 14, 10) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var cardBody = new StackPanel();
-            cardBody.Children.Add(SectionPageHeading(project.Name));
-            cardBody.Children.Add(Paragraph(project.Mission));
-            cardBody.Children.Add(Muted(project.ValidatedAt is not null
-                ? "Cadrage validé"
-                : project.FramingStep is null ? "Cadrage à commencer" : $"Brouillon — étape {project.FramingStep}/8"));
-            var card = Card(cardBody);
-            Grid.SetColumn(card, 0);
-            row.Children.Add(card);
-            var open = new Button { Content = "Ouvrir", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-            open.Click += async (_, _) =>
+            var details = new StackPanel { Margin = new Thickness(0,0,14,0) };
+            details.Children.Add(HeadingText(project.Name, 16));
+            var mission = Muted(project.Mission.ReplaceLineEndings(" "));
+            mission.TextWrapping = TextWrapping.NoWrap;
+            mission.TextTrimming = TextTrimming.CharacterEllipsis;
+            mission.ToolTip = project.Mission;
+            details.Children.Add(mission);
+            var status = Muted(State(project));
+            status.VerticalAlignment = VerticalAlignment.Center;
+            var open = new Button { Content = "Ouvrir", Tag = "\uE72A", Background = Brushes.Transparent };
+            AutomationProperties.SetName(open, $"Ouvrir {project.Name}");
+            open.Click += (_, _) => { _selectedProject = project; ShowProject(); };
+            var info = new Grid();
+            info.ColumnDefinitions.Add(new());
+            info.ColumnDefinitions.Add(new() { Width = new GridLength(.72, GridUnitType.Star) });
+            info.RowDefinitions.Add(new());
+            info.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            info.Children.Add(details);
+            info.Children.Add(status);
+            info.SizeChanged += (_, _) =>
             {
-                if (!await SaveBeforeLeavingFramingAsync()) return;
-                _selectedProject = project;
-                ShowProject();
+                bool small = info.ActualWidth < 440;
+                Grid.SetColumnSpan(details, small ? 2 : 1);
+                Grid.SetColumn(status, small ? 0 : 1);
+                Grid.SetColumnSpan(status, small ? 2 : 1);
+                Grid.SetRow(status, small ? 1 : 0);
             };
-            Grid.SetColumn(open, 1);
-            row.Children.Add(open);
-            projectList.Children.Add(row);
+            panel.Children.Add(Row(info, open));
         }
-        Grid.SetColumn(projectList, 0);
-        columns.Children.Add(projectList);
-
-        var nameBox = InputBox("Nom du projet OS", 50);
-        var missionBox = InputBox("Décris la mission de l’OS…", 130, multiline: true);
-        var createPanel = new StackPanel();
-        createPanel.Children.Add(SectionPageHeading("Nouveau projet"));
-        createPanel.Children.Add(Paragraph("La première cible reste Arch Linux sur PC Intel/AMD."));
-        createPanel.Children.Add(FieldLabel("Nom"));
-        createPanel.Children.Add(nameBox);
-        createPanel.Children.Add(FieldLabel("Mission"));
-        createPanel.Children.Add(missionBox);
-        var createButton = PrimaryButton("Créer le projet");
-        createButton.Margin = new Thickness(0, 16, 0, 0);
-        createButton.Click += async (_, _) => await CreateProjectAsync(nameBox.Text, missionBox.Text);
-        createPanel.Children.Add(createButton);
-        var createCard = Card(createPanel);
-        createCard.Margin = new Thickness(14, 0, 0, 0);
-        Grid.SetColumn(createCard, 1);
-        columns.Children.Add(createCard);
-
-        panel.Children.Add(columns);
-        return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return Page(panel, 1100);
     }
+
+    private void ShowCreation()
+    {
+        var panel = PagePanel();
+        panel.Children.Add(Brand("Nouveau projet"));
+        var name = InputBox("Nom du projet", 40);
+        var mission = InputBox("Mission", 115, true);
+        panel.SizeChanged += (_, _) => mission.Height = panel.ActualWidth < 350 ? 74 : 115;
+        panel.Children.Add(FieldLabel("Nom du projet"));
+        panel.Children.Add(name);
+        panel.Children.Add(FieldLabel("Mission"));
+        panel.Children.Add(mission);
+        var submit = PrimaryButton("Créer le projet");
+        submit.IsEnabled = false;
+        name.TextChanged += Update;
+        mission.TextChanged += Update;
+        void Update(object sender, TextChangedEventArgs e) => submit.IsEnabled =
+            !string.IsNullOrWhiteSpace(name.Text) && !string.IsNullOrWhiteSpace(mission.Text);
+        submit.Click += async (_, _) =>
+        {
+            submit.IsEnabled = false;
+            try { await CreateProjectAsync(name.Text, mission.Text); }
+            finally { submit.IsEnabled = true; }
+        };
+        var cancel = new Button { HorizontalAlignment = HorizontalAlignment.Left, Content = "Annuler", Background = Brushes.Transparent };
+        cancel.Click += (_, _) => ShowHome();
+        panel.Children.Add(Row(cancel, submit));
+        Navigate("home", Page(panel, 600));
+        name.Loaded += (_, _) => name.Focus();
+    }
+
+    private static string State(ProjectDto project) => project.ValidatedAt != null ? "Cadrage validé" :
+        project.FramingStep is >= 1 and <= 8 ? StepTitles[project.FramingStep.Value - 1] : "Cadrage à commencer";
 
     private UIElement BuildProjectView()
     {
-        var panel = PagePanel();
-        if (_selectedProject is null)
+        if (_selectedProject is not { } project) return BuildHomeView();
+        var panel = Split();
+        var actionPanel = PagePanel();
+        actionPanel.Children.Add(Brand(project.Name));
+        var mission = Paragraph(project.Mission);
+        mission.MaxHeight = 92;
+        mission.TextTrimming = TextTrimming.WordEllipsis;
+        actionPanel.Children.Add(mission);
+        var expand = new Button { Content = "Afficher la mission", Foreground = Ink("Accent"),
+            Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(0,5,4,5), Margin = new Thickness(0,-10,0,14) };
+        actionPanel.Children.Add(expand);
+        mission.SizeChanged += (_, _) =>
         {
-            panel.Children.Add(PageHeading("Projet", "Choisis ou crée un projet depuis Accueil."));
-            return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }
-
-        panel.Children.Add(PageHeading(_selectedProject.Name, "Projet local · Arch Linux · PC Intel/AMD"));
-        panel.Children.Add(Card(new StackPanel
+            var measure = Paragraph(project.Mission);
+            measure.TextWrapping = TextWrapping.Wrap;
+            measure.FontSize = mission.FontSize;
+            measure.FontFamily = mission.FontFamily;
+            measure.Measure(new Size(mission.ActualWidth, double.PositiveInfinity));
+            expand.Visibility = measure.DesiredSize.Height - measure.Margin.Bottom > 92 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        expand.Click += (_, _) =>
         {
-            Children =
-            {
-                SectionPageHeading("Mission"),
-                Paragraph(_selectedProject.Mission)
-            }
-        }));
-
-        var framingState = _selectedProject.ValidatedAt is not null
-            ? "Cadrage validé"
-            : _selectedProject.FramingStep is null ? "Cadrage à commencer" : $"Brouillon enregistré — étape {_selectedProject.FramingStep}/8";
-        var actionPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        actionPanel.Children.Add(PrimaryButton(_selectedProject.ValidatedAt is null ? "Commencer / reprendre le cadrage" : "Consulter le cadrage", async (_, _) => await OpenFramingAsync()));
-        actionPanel.Children.Add(Muted(framingState, 16));
+            bool collapsed = mission.MaxHeight == 92;
+            mission.MaxHeight = collapsed ? double.PositiveInfinity : 92;
+            expand.Content = collapsed ? "Réduire" : "Afficher la mission";
+        };
+        actionPanel.Children.Add(Muted(State(project)));
+        var label = project.ValidatedAt != null ? "Consulter le cadrage" :
+            project.FramingStep == null ? "Commencer le cadrage" : "Reprendre le cadrage";
+        var start = PrimaryButton(label, async (_, _) => await OpenFramingAsync());
+        start.Margin = new Thickness(0,16,0,0);
+        actionPanel.Children.Add(start);
         panel.Children.Add(actionPanel);
         panel.Children.Add(ScenePanel());
-        return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return Page(panel, 1480);
     }
 
     private UIElement BuildFramingView()
     {
-        var panel = PagePanel();
-        if (_selectedProject is null || _draft is null)
-        {
-            panel.Children.Add(PageHeading("Cadrage", "Ouvre un projet avant de commencer."));
-            return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }
-
+        if (_selectedProject is null || _draft is null) return BuildProjectView();
         var step = Math.Clamp(_draft.Step, 1, 8);
-        panel.Children.Add(PageHeading($"Cadrage · {_selectedProject.Name}", $"Étape {step} sur 8 · {StepTitles[step - 1]}"));
-        panel.Children.Add(new ProgressBar
-        {
-            Minimum = 0, Maximum = 8, Value = step, Height = 6,
-            Foreground = (Brush)FindResource("AccentBrush"), Background = (Brush)FindResource("SurfaceRaisedBrush"),
-            Margin = new Thickness(0, 0, 0, 18)
-        });
-
-        var editor = new StackPanel();
+        var panel = Split(true);
+        var editor = PagePanel();
+        editor.Children.Add(Row(_selectedProject.Name + "   ›   Cadrage", HeadingText($"Étape {step} sur 8", 13, "Accent")));
+        var progress = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        for (int i = 1; i <= 8; i++)
+            progress.Children.Add(new Border { Background = Ink(i <= step ? "Accent" : "Border"),
+                Height = 3, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0,0,5,0) });
+        editor.Children.Add(progress);
         editor.Children.Add(SectionPageHeading(StepTitles[step - 1]));
-        editor.Children.Add(Paragraph(StepPrompts[step - 1]));
-        var answer = InputBox("Écris ta réponse…", 170, multiline: true);
+        if (_draft.ValidatedAt == null) editor.Children.Add(Paragraph(StepPrompts[step - 1]));
+        var answer = InputBox("Écris ta réponse…", 106, multiline: true);
         answer.Text = _draft.Answers.ElementAtOrDefault(step - 1)?.Text ?? "";
         answer.IsReadOnly = _draft.ValidatedAt is not null;
         answer.TextChanged += (_, _) =>
@@ -278,13 +328,13 @@ public partial class MainWindow : Window
         if (step == 8)
             editor.Children.Add(BuildReviewSummary());
 
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
-        var back = new Button { Content = "Retour", Margin = new Thickness(0, 0, 10, 0), IsEnabled = step > 1 && _draft.ValidatedAt is null };
+        var controls = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var back = new Button { Content = "Retour", Background = Brushes.Transparent, Margin = new Thickness(0, 0, 10, 0), IsEnabled = step > 1 && _draft.ValidatedAt is null };
         back.Click += async (_, _) => await GoToStepAsync(step - 1);
-        controls.Children.Add(back);
+        if (back.IsEnabled) controls.Children.Add(back);
         if (_draft.ValidatedAt is null)
         {
-            var save = new Button { Content = "Enregistrer le brouillon", Margin = new Thickness(0, 0, 10, 0) };
+            var save = new Button { Content = "Enregistrer", Tag = "\uE74E", Background = Brushes.Transparent, Margin = new Thickness(0, 0, 10, 0) };
             save.Click += async (_, _) => await SaveDraftAsync();
             controls.Children.Add(save);
             if (step < 8)
@@ -301,17 +351,24 @@ public partial class MainWindow : Window
             controls.Children.Add(Muted("Validé — lecture seule", 16));
         }
         editor.Children.Add(controls);
+        if (_saved)
+        {
+            var confirmation = Muted("Brouillon enregistré");
+            editor.Children.Add(confirmation);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += (_, _) => { timer.Stop(); editor.Children.Remove(confirmation); };
+            timer.Start();
+        }
 
-        panel.Children.Add(Card(editor));
+        panel.Children.Add(editor);
         panel.Children.Add(ScenePanel());
-        return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return Page(panel, 1480);
     }
 
     private UIElement BuildBootModeEditor()
     {
         var card = new StackPanel();
         card.Children.Add(FieldLabel("Modes de démarrage"));
-        card.Children.Add(Paragraph("Choisis les cibles de démarrage prévues; cela ne constitue pas un test de compatibilité."));
         var choices = new WrapPanel();
         foreach (var (value, label) in new[] { ("uefi", "UEFI"), ("bios_legacy", "BIOS / Legacy") })
         {
@@ -321,7 +378,7 @@ public partial class MainWindow : Window
             choices.Children.Add(check);
         }
         card.Children.Add(choices);
-        return Card(card);
+        return card;
     }
 
     private void SetBootMode(string value, bool selected)
@@ -338,88 +395,40 @@ public partial class MainWindow : Window
         var requirement = _draft.Requirements[0];
         var content = new StackPanel();
         content.Children.Add(FieldLabel("Exigence obligatoire"));
-        content.Children.Add(Paragraph("Chaque exigence obligatoire doit avoir un critère d’acceptation vérifiable."));
         var title = InputBox("Titre de l’exigence", 48);
         title.Text = requirement.Title;
         title.IsReadOnly = _draft.ValidatedAt is not null;
         title.TextChanged += (_, _) => requirement.Title = title.Text;
         content.Children.Add(title);
+        content.Children.Add(FieldLabel("Critère d’acceptation"));
         var acceptance = InputBox("Critère d’acceptation vérifiable", 82, multiline: true);
         acceptance.Text = requirement.Acceptance;
         acceptance.IsReadOnly = _draft.ValidatedAt is not null;
         acceptance.TextChanged += (_, _) => requirement.Acceptance = acceptance.Text;
         content.Children.Add(acceptance);
-        return Card(content);
+        return content;
     }
 
     private UIElement BuildReviewSummary()
     {
         var summary = new StackPanel();
-        summary.Children.Add(FieldLabel("Résumé actuel"));
-        var completed = _draft!.Answers.Count(answer => !string.IsNullOrWhiteSpace(answer.Text));
-        summary.Children.Add(Paragraph($"{completed}/8 réponses renseignées · modes : {(_draft.BootModes.Count == 0 ? "aucun" : string.Join(", ", _draft.BootModes))}"));
-        summary.Children.Add(Paragraph($"Exigences saisies : {_draft.Requirements.Count(requirement => !string.IsNullOrWhiteSpace(requirement.Title))}. Vérifie le critère obligatoire à l’étape 7."));
-        if (_draft.ValidatedAt is not null)
-            summary.Children.Add(Paragraph("Ce cadrage a déjà été validé."));
-        return Card(summary);
-    }
-
-    private UIElement ScenePanel()
-    {
-        var content = new StackPanel();
-        content.Children.Add(SectionPageHeading("Atelier"));
-        content.Children.Add(Muted("Illustration d’ambiance · aucun état d’agent réel", 12));
-        content.Children.Add(new Viewbox
+        for (var i = 0; i < _draft!.Answers.Count - 1; i++)
         {
-            Stretch = Stretch.Uniform,
-            MaxHeight = 340,
-            Child = BuildIsometricScene()
-        });
-        return Card(content);
-    }
-
-    private static Canvas BuildIsometricScene()
-    {
-        var canvas = new Canvas { Width = 660, Height = 360, Background = new SolidColorBrush(Color.FromRgb(16, 21, 30)) };
-        AddRoom(canvas, "Coordination", "40,112 150,55 260,112 150,172", "#314654", 120, 103);
-        AddRoom(canvas, "Postes", "150,172 260,112 370,172 260,232", "#27443F", 226, 164);
-        AddRoom(canvas, "Serveurs / VM", "260,112 370,55 480,112 370,172", "#3C3D58", 320, 104);
-        AddRoom(canvas, "Pause", "150,232 260,172 370,232 260,292", "#4B4039", 225, 224);
-        var note = new TextBlock
+            var answer = _draft.Answers[i];
+            string kind = answer.Kind switch { "proposal" => "Proposition", "decision" => "Décision",
+                "hypothesis" => "Hypothèse", _ => "Question ouverte" };
+            summary.Children.Add(FieldLabel($"{StepTitles[i]} · {kind}"));
+            summary.Children.Add(Paragraph(string.IsNullOrWhiteSpace(answer.Text) ? "Sans réponse" : answer.Text));
+        }
+        summary.Children.Add(FieldLabel("Démarrage"));
+        summary.Children.Add(Paragraph(_draft.BootModes.Count == 0 ? "Non défini" :
+            string.Join(" et ", _draft.BootModes.Select(m => m == "uefi" ? "UEFI" : "BIOS / Legacy"))));
+        foreach (var item in _draft.Requirements)
         {
-            Text = "QUATRE ESPACES · SCÈNE DÉCORATIVE",
-            Foreground = new SolidColorBrush(Color.FromRgb(154, 166, 181)),
-            FontSize = 12
-        };
-        Canvas.SetLeft(note, 150);
-        Canvas.SetTop(note, 320);
-        canvas.Children.Add(note);
-        return canvas;
-    }
-
-    private static void AddRoom(Canvas canvas, string label, string points, string fill, double left, double top)
-    {
-        var brush = (Brush)new BrushConverter().ConvertFromString(fill)!;
-        var polygon = new Polygon
-        {
-            Points = PointCollection.Parse(points),
-            Fill = brush,
-            Stroke = new SolidColorBrush(Color.FromRgb(132, 170, 160)),
-            StrokeThickness = 2
-        };
-        canvas.Children.Add(polygon);
-        var text = new TextBlock
-        {
-            Text = label,
-            Foreground = Brushes.White,
-            FontWeight = FontWeights.SemiBold,
-            FontSize = 15,
-            Width = 150,
-            TextAlignment = TextAlignment.Center
-        };
-        Canvas.SetLeft(text, left);
-        Canvas.SetTop(text, top);
-        canvas.Children.Add(text);
+            summary.Children.Add(FieldLabel(item.Title));
+            summary.Children.Add(Paragraph(item.Acceptance));
+        }
+        return summary;
     }
 
     private async Task CreateProjectAsync(string name, string mission)
@@ -472,8 +481,10 @@ public partial class MainWindow : Window
 
     private async Task SaveDraftAsync()
     {
-        if (await SaveFramingAsync(validate: false))
-            ShowFraming();
+        if (!await SaveFramingAsync(validate: false)) return;
+        _saved = true;
+        ShowFraming();
+        _saved = false;
     }
 
     private async Task ValidateFramingAsync()
@@ -531,6 +542,7 @@ public partial class MainWindow : Window
     private async void Project_Click(object sender, RoutedEventArgs e)
     {
         if (!await SaveBeforeLeavingFramingAsync()) return;
+        await RefreshProjectsAsync();
         if (_selectedProject is null && _projects.Count > 0) _selectedProject = _projects[0];
         ShowProject();
     }
@@ -546,87 +558,114 @@ public partial class MainWindow : Window
         MessageBox.Show(this, error.Message, "Brume OS Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    private StackPanel PagePanel() => new()
-    {
-        Margin = new Thickness(4, 4, 4, 10),
-        MaxWidth = 1160,
-        HorizontalAlignment = HorizontalAlignment.Left
-    };
+    private Brush Ink(string name) => (Brush)FindResource(name + "Brush");
+    private static StackPanel PagePanel() => new() { VerticalAlignment = VerticalAlignment.Center };
 
-    private StackPanel PageHeading(string title, string subtitle)
+    private static ScrollViewer Page(FrameworkElement content, double maxWidth)
     {
-        var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
-        heading.Children.Add(new TextBlock
+        var wrapper = new Border { Child = content, MaxWidth = maxWidth, VerticalAlignment = VerticalAlignment.Center };
+        var scroll = new ScrollViewer { Content = wrapper, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        scroll.SizeChanged += (_, _) =>
         {
-            Text = title,
-            FontSize = 32,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 7)
-        });
-        heading.Children.Add(new TextBlock
-        {
-            Text = subtitle,
-            FontSize = 14,
-            Foreground = (Brush)FindResource("MutedBrush")
-        });
-        return heading;
+            var pad = Math.Clamp(scroll.ActualWidth * .055, 15, 80);
+            wrapper.Padding = new Thickness(pad, 16, pad, 16);
+        };
+        return scroll;
     }
 
+    private static Grid Split(bool editing = false)
+    {
+        var grid = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        grid.ColumnDefinitions.Add(new());
+        grid.ColumnDefinitions.Add(new());
+        grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        grid.SizeChanged += (_, _) =>
+        {
+            var width = grid.ActualWidth;
+            var stacked = width < (editing ? 770 : 630);
+            var left = editing ? Math.Max(445, width * .51) : Math.Max(290, width * .35);
+            grid.ColumnDefinitions[0].Width = new GridLength(stacked ? 1 : left, GridUnitType.Star);
+            grid.ColumnDefinitions[1].Width = new GridLength(stacked ? 0 : width - left, GridUnitType.Star);
+            var image = (Image)grid.Children[1];
+            Grid.SetColumn(image, stacked ? 0 : 1);
+            Grid.SetRow(image, stacked ? 1 : 0);
+            image.Margin = stacked ? new Thickness(0,20,0,0) : new Thickness(22,0,0,0);
+            image.MaxHeight = stacked ? 230 : 575;
+            image.VerticalAlignment = editing && grid.ActualHeight > 590 ? VerticalAlignment.Top : VerticalAlignment.Center;
+        };
+        return grid;
+    }
+
+    private static Image Picture(string name) => new()
+    {
+        Source = new BitmapImage(new Uri($"pack://application:,,,/Assets/{name}.png")),
+        Stretch = Stretch.Uniform, IsHitTestVisible = false
+    };
+
+    private static Image ScenePanel() => Picture("Studio");
+
+    private DockPanel Brand(string title)
+    {
+        var panel = new DockPanel { Margin = new Thickness(0,0,0,20) };
+        var mark = Picture("Mark");
+        mark.Width = 39;
+        mark.Height = 37;
+        mark.Margin = new Thickness(0,0,12,0);
+        panel.Children.Add(mark);
+        panel.Children.Add(HeadingText(title, 30));
+        return panel;
+    }
+
+    private Border Row(string label, FrameworkElement right) => Row(HeadingText(label, 15), right);
+    private Border Row(FrameworkElement left, FrameworkElement right)
+    {
+        var row = new DockPanel();
+        DockPanel.SetDock(right, Dock.Right);
+        right.VerticalAlignment = left.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(right);
+        row.Children.Add(left);
+        return new Border { BorderBrush = Ink("Border"), BorderThickness = new Thickness(0,1,0,0),
+            Padding = new Thickness(0,14,0,14), Child = row };
+    }
+
+    private TextBlock HeadingText(string text, double size, string color = "Text") => new()
+    {
+        Text = text, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = Ink(color),
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private StackPanel PageHeading(string title, string subtitle) => new() { Children = { Brand(title), Paragraph(subtitle) } };
     private TextBlock SectionPageHeading(string text) => new()
     {
-        Text = text,
-        FontSize = 19,
-        FontWeight = FontWeights.SemiBold,
-        Margin = new Thickness(0, 2, 0, 8)
+        Text = text, FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,20,0,13)
     };
-
     private TextBlock Paragraph(string text) => new()
     {
-        Text = text,
-        FontSize = 14,
-        Foreground = (Brush)FindResource("MutedBrush"),
-        Margin = new Thickness(0, 0, 0, 10),
-        LineHeight = 22
+        Text = text, Foreground = Ink("Text"), Margin = new Thickness(0,0,0,14), LineHeight = 23
     };
-
     private TextBlock Muted(string text, double left = 0) => new()
     {
-        Text = text,
-        FontSize = 12,
-        Foreground = (Brush)FindResource("MutedBrush"),
-        Margin = new Thickness(left, 0, 0, 8)
+        Text = text, Foreground = Ink("Muted"), Margin = new Thickness(left,3,0,0)
     };
-
     private static TextBlock FieldLabel(string text) => new()
     {
-        Text = text,
-        FontSize = 13,
-        FontWeight = FontWeights.SemiBold,
-        Margin = new Thickness(0, 12, 0, 6)
+        Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,8,0,6)
     };
-
-    private static TextBox InputBox(string placeholder, double height, bool multiline = false) => new()
+    private static TextBox InputBox(string label, double height, bool multiline = false)
     {
-        Text = "",
-        MinHeight = height,
-        AcceptsReturn = multiline,
-        TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
-        VerticalContentAlignment = multiline ? VerticalAlignment.Top : VerticalAlignment.Center,
-        VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled,
-        Margin = new Thickness(0, 0, 0, 8),
-        ToolTip = placeholder
-    };
-
-    private Border Card(UIElement content) => new()
-    {
-        Background = (Brush)FindResource("SurfaceBrush"),
-        BorderBrush = (Brush)FindResource("BorderBrush"),
-        BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(14),
-        Padding = new Thickness(18),
-        Margin = new Thickness(0, 0, 0, 14),
-        Child = content
-    };
+        var input = new TextBox
+        {
+            Height = height, AcceptsReturn = multiline,
+            TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            VerticalContentAlignment = multiline ? VerticalAlignment.Top : VerticalAlignment.Center,
+            VerticalScrollBarVisibility = multiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled,
+            Margin = new Thickness(0,0,0,8)
+        };
+        AutomationProperties.SetName(input, label);
+        return input;
+    }
 
     private Button PrimaryButton(string content) => PrimaryButton(content, null);
 
@@ -635,6 +674,7 @@ public partial class MainWindow : Window
         var button = new Button
         {
             Content = content,
+            HorizontalAlignment = HorizontalAlignment.Left,
             Background = (Brush)FindResource("AccentBrush"),
             Foreground = new SolidColorBrush(Color.FromRgb(14, 24, 21)),
             FontWeight = FontWeights.SemiBold

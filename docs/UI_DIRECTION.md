@@ -52,4 +52,10 @@ Une étape principale à la fois, saisie libre, relances utiles, progression, re
 
 ## État de réalisation
 
-Le shell Windows natif WPF (.NET 10) est en cours : il affiche Accueil, Projet, Paramètres, les projets persistants et le cadrage en huit étapes; le backend Python n’est appelé qu’en local pour l’API/SQLite. L’ancienne UI HTML est un prototype non utilisé par l’application. La persistance est couverte par tests et le build WPF est vérifié. Le rendu de Projet utilise encore un placeholder 2D décoratif, pas la scène 3D prévue. Ce slice ne constitue pas encore le V0 complet : providers, agents, orchestration, VMs, construction Arch, essais graphiques et livraison restent à réaliser.
+Le shell Windows natif WPF (.NET 10) est en cours : il affiche Accueil, Projet, Paramètres, les projets persistants et le cadrage en huit étapes; le backend Python n’est appelé qu’en local pour l’API/SQLite. L’ancienne UI HTML est un prototype non utilisé par l’application. La persistance est couverte par tests et le build WPF est vérifié. Projet et Cadrage utilisent la vue isométrique statique de la maquette approuvée, pas un moteur 3D temps réel. Ce slice ne constitue pas encore le V0 complet : providers, agents, orchestration, VMs, construction Arch, essais graphiques et livraison restent à réaliser.
+
+## Réalisation Windows
+
+La fenêtre cible la zone de travail du moniteur du pointeur, à 80 % sur chaque axe, en pixels physiques (PerMonitorV2). L’atelier passe sous le contenu en largeur réduite. Le dock reste accessible pendant le défilement. Les trois PNG embarqués proviennent des calques de `01-accueil.svg` (lac et marque) et `02-projet.svg` (atelier) du dépôt. Les textes et les commandes restent natifs. Le réglage de taille de texte est propre à l’utilisateur Windows.
+
+Après compilation Release, `python tests/recette_windows.py` (Windows, Pillow et pywin32) lance le client sur un stockage temporaire isolé, contrôle les dimensions, crée un projet de recette, rouvre le brouillon et vérifie la validation en base. Les captures sous `artifacts/recette` doivent être inspectées séparément. Pour les essais multi-écrans, relancer depuis chaque moniteur avec des DPI différents et une barre des tâches décalée.
