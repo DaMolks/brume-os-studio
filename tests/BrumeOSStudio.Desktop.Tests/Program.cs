@@ -33,7 +33,13 @@ internal static class Program
             (nameof(HermesStreamJsonTests.ReadsOnlyTextResultsAndRejectsToolEvents),
                 HermesStreamJsonTests.ReadsOnlyTextResultsAndRejectsToolEvents),
             (nameof(HermesCliLocatorTests.DetectsCliWithoutStartingIt),
-                HermesCliLocatorTests.DetectsCliWithoutStartingIt)
+                HermesCliLocatorTests.DetectsCliWithoutStartingIt),
+            (nameof(ProjectCatalogQueryTests.SearchMatchesNameAndMissionWithoutCaseSensitivity),
+                ProjectCatalogQueryTests.SearchMatchesNameAndMissionWithoutCaseSensitivity),
+            (nameof(ProjectCatalogQueryTests.FiltersProjectsByFramingState),
+                ProjectCatalogQueryTests.FiltersProjectsByFramingState),
+            (nameof(ProjectCatalogQueryTests.SortsByCreationTimeOrNameWithoutMutatingSource),
+                ProjectCatalogQueryTests.SortsByCreationTimeOrNameWithoutMutatingSource)
         };
         var failed = 0;
         foreach (var test in tests)

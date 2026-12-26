@@ -7,6 +7,13 @@ if($action.StartsWith('+')) {
  $check=$items | ? { $_.Current.Name -eq $action.Substring(1) } |select -First 1
  $check.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle();exit
 }
+if($action.StartsWith('!')) {
+ $choice=$items | ? { $_.Current.Name -eq $action.Substring(1) -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.RadioButton' } |select -First 1
+ if(!$choice){throw "Absent: $($action.Substring(1))"}
+ try {$choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()}
+ catch {$choice.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()}
+ exit
+}
 if($action -eq 'list') { $items | % {if($_.Current.ControlType.ProgrammaticName -match 'Button|Edit'){ $_.Current.Name }};exit }
 if($action -eq 'texts') { $items | % {if($_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text'){ $_.Current.Name }};exit }
 if($action.StartsWith('value:')) {

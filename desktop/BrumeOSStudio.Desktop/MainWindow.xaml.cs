@@ -216,43 +216,113 @@ public partial class MainWindow : Window
         {
             lake.Width = hero.ActualWidth * .66;
             lake.Opacity = hero.ActualWidth < 610 ? .25 : 1;
-            hero.Height = Math.Clamp(hero.ActualWidth * .25, 148, 300);
+            hero.Height = Math.Clamp(hero.ActualWidth * .18, 128, 210);
         };
         panel.Children.Add(hero);
         panel.Children.Add(SectionPageHeading("Projets locaux"));
-        if (_projects.Count == 0) panel.Children.Add(Paragraph("Aucun projet enregistré."));
-        foreach (var project in _projects)
+
+        var search = InputBox("Rechercher par nom ou mission", 42);
+        panel.Children.Add(FieldLabel("Rechercher par nom ou mission"));
+        panel.Children.Add(search);
+
+        var filter = ProjectCatalogFilter.All;
+        var sort = ProjectCatalogSort.MostRecent;
+        var projectList = new StackPanel();
+        var catalogControls = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var filterChoices = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var filterGroup = new StackPanel { Margin = new Thickness(0, 0, 26, 0) };
+        filterGroup.Children.Add(FieldLabel("État du cadrage"));
+        foreach (var (label, value) in new[]
         {
-            var details = new StackPanel { Margin = new Thickness(0,0,14,0) };
-            details.Children.Add(HeadingText(project.Name, 16));
-            var mission = Muted(project.Mission.ReplaceLineEndings(" "));
-            mission.TextWrapping = TextWrapping.NoWrap;
-            mission.TextTrimming = TextTrimming.CharacterEllipsis;
-            mission.ToolTip = project.Mission;
-            details.Children.Add(mission);
-            var status = Muted(State(project));
-            status.VerticalAlignment = VerticalAlignment.Center;
-            var open = new Button { Content = "Ouvrir", Tag = "\uE72A", Background = Brushes.Transparent };
-            AutomationProperties.SetName(open, $"Ouvrir {project.Name}");
-            open.Click += (_, _) => { _selectedProject = project; ShowProject(); };
-            var info = new Grid();
-            info.ColumnDefinitions.Add(new());
-            info.ColumnDefinitions.Add(new() { Width = new GridLength(.72, GridUnitType.Star) });
-            info.RowDefinitions.Add(new());
-            info.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            info.Children.Add(details);
-            info.Children.Add(status);
-            info.SizeChanged += (_, _) =>
+            ("Tous", ProjectCatalogFilter.All),
+            ("À commencer", ProjectCatalogFilter.NotStarted),
+            ("En cours", ProjectCatalogFilter.InProgress),
+            ("Validés", ProjectCatalogFilter.Validated)
+        })
+        {
+            var choice = new RadioButton { Content = label, GroupName = "ProjectStateFilter", IsChecked = value == filter };
+            AutomationProperties.SetName(choice, $"Filtrer les projets : {label}");
+            choice.Checked += (_, _) =>
             {
-                bool small = info.ActualWidth < 440;
-                Grid.SetColumnSpan(details, small ? 2 : 1);
-                Grid.SetColumn(status, small ? 0 : 1);
-                Grid.SetColumnSpan(status, small ? 2 : 1);
-                Grid.SetRow(status, small ? 1 : 0);
+                filter = value;
+                RefreshList();
             };
-            panel.Children.Add(Row(info, open));
+            filterChoices.Children.Add(choice);
         }
+        filterGroup.Children.Add(filterChoices);
+        catalogControls.Children.Add(filterGroup);
+
+        var sortChoices = new WrapPanel();
+        var sortGroup = new StackPanel();
+        sortGroup.Children.Add(FieldLabel("Trier"));
+        foreach (var (label, value) in new[]
+        {
+            ("Plus récents", ProjectCatalogSort.MostRecent),
+            ("Nom A–Z", ProjectCatalogSort.NameAscending)
+        })
+        {
+            var choice = new RadioButton { Content = label, GroupName = "ProjectCatalogSort", IsChecked = value == sort };
+            AutomationProperties.SetName(choice, $"Trier les projets : {label}");
+            choice.Checked += (_, _) =>
+            {
+                sort = value;
+                RefreshList();
+            };
+            sortChoices.Children.Add(choice);
+        }
+        sortGroup.Children.Add(sortChoices);
+        catalogControls.Children.Add(sortGroup);
+        panel.Children.Add(catalogControls);
+
+        panel.Children.Add(projectList);
+        search.TextChanged += (_, _) => RefreshList();
+        RefreshList();
         return Page(panel, 1100);
+
+        void RefreshList()
+        {
+            projectList.Children.Clear();
+            var matchingProjects = ProjectCatalogQuery.Apply(_projects, search.Text, filter, sort);
+            if (matchingProjects.Count == 0)
+            {
+                projectList.Children.Add(Paragraph(_projects.Count == 0
+                    ? "Aucun projet enregistré."
+                    : "Aucun projet ne correspond à la recherche et aux filtres."));
+                return;
+            }
+
+            foreach (var project in matchingProjects)
+            {
+                var details = new StackPanel { Margin = new Thickness(0,0,14,0) };
+                details.Children.Add(HeadingText(project.Name, 16));
+                var mission = Muted(project.Mission.ReplaceLineEndings(" "));
+                mission.TextWrapping = TextWrapping.NoWrap;
+                mission.TextTrimming = TextTrimming.CharacterEllipsis;
+                mission.ToolTip = project.Mission;
+                details.Children.Add(mission);
+                var status = Muted(State(project));
+                status.VerticalAlignment = VerticalAlignment.Center;
+                var open = new Button { Content = "Ouvrir", Tag = "\uE72A", Background = Brushes.Transparent };
+                AutomationProperties.SetName(open, $"Ouvrir {project.Name}");
+                open.Click += (_, _) => { _selectedProject = project; ShowProject(); };
+                var info = new Grid();
+                info.ColumnDefinitions.Add(new());
+                info.ColumnDefinitions.Add(new() { Width = new GridLength(.72, GridUnitType.Star) });
+                info.RowDefinitions.Add(new());
+                info.RowDefinitions.Add(new() { Height = GridLength.Auto });
+                info.Children.Add(details);
+                info.Children.Add(status);
+                info.SizeChanged += (_, _) =>
+                {
+                    bool small = info.ActualWidth < 440;
+                    Grid.SetColumnSpan(details, small ? 2 : 1);
+                    Grid.SetColumn(status, small ? 0 : 1);
+                    Grid.SetColumnSpan(status, small ? 2 : 1);
+                    Grid.SetRow(status, small ? 1 : 0);
+                };
+                projectList.Children.Add(Row(info, open));
+            }
+        }
     }
 
     private void ShowCreation()

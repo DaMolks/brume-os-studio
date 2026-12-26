@@ -77,6 +77,13 @@ try:
     assert w.GetWindowRect(h) == (X, Y, X + W, Y + H)
 
     def ui(action):
+        if action == 'Narrow':
+            w.MoveWindow(h, 80, 80, 900, 780, True)
+            time.sleep(0.35)
+            rect = w.GetWindowRect(h)
+            assert (rect[2] - rect[0], rect[3] - rect[1]) == (900, 780), \
+                f'Redimensionnement étroit inattendu : {rect}.'
+            return ''
         if action == 'CloseX':
             w.PostMessage(h, 0x0112, 0xF060, 0)
             time.sleep(0.35)
@@ -226,6 +233,38 @@ try:
         assert stamp and json.loads(data)['answers'][0]['text'] == 'Retoucher des photos'
         print('Cadrage enregistré, rouvert et validé.')
     db.close()
+
+    ui('Accueil')
+    ui('Créer un projet')
+    ui('=0Alba OS')
+    ui('=1Projet de recette pour vérifier le tri.')
+    ui('Créer le projet')
+    ui('Accueil')
+    snap('catalog')
+    ui('!Trier les projets : Nom A–Z')
+    names = ui('texts')
+    assert names.index('Alba OS') < names.index('Aube OS'), 'J1.004 : le tri alphabétique doit être appliqué.'
+    print('J1.004 tri alphabétique confirmé.')
+
+    ui('!Filtrer les projets : Validés')
+    validated = ui('texts')
+    assert 'Aube OS' in validated and 'Alba OS' not in validated, 'J1.004 : le filtre validé doit suivre le cadrage réel.'
+    snap('catalog-validated')
+    ui('!Filtrer les projets : Tous')
+    ui('=0photo')
+    by_mission = ui('texts')
+    assert 'Aube OS' in by_mission and 'Alba OS' not in by_mission, 'J1.003 : la recherche doit inclure la mission.'
+    ui('=0aucun résultat')
+    empty = ui('texts')
+    assert 'Aucun projet ne correspond' in empty, 'J1.003 : une recherche vide doit être expliquée.'
+    snap('catalog-no-results')
+    ui('=0')
+    ui('!Filtrer les projets : À commencer')
+    not_started = ui('texts')
+    assert 'Alba OS' in not_started and 'Aube OS' not in not_started, 'J1.004 : le filtre « À commencer » doit refléter l’état.'
+    print('J1.003 recherche et J1.004 filtres confirmés.')
+    ui('Narrow')
+    snap('catalog-narrow')
 finally:
     if h and w.IsWindow(h):
         w.PostMessage(h, 16, 0, 0)
