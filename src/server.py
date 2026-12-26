@@ -12,9 +12,14 @@ import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
-from src.requirements_api import RequirementsAPI, collection_project_id, item_ids
+from src.requirements_api import (
+    RequirementsAPI,
+    collection_project_id,
+    history_ids,
+    item_ids,
+)
 from src.requirements_store import RequirementConflict, RequirementsStore
 
 
@@ -327,13 +332,27 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    @staticmethod
+    def _query_parameter(query: dict[str, list[str]], name: str) -> str | None:
+        values = query.get(name, [])
+        if len(values) > 1:
+            raise ValueError(f"Le paramètre {name} ne peut apparaître qu’une seule fois.")
+        return values[0] if values else None
+
     def do_GET(self) -> None:
-        path = urlsplit(self.path).path
+        request_url = urlsplit(self.path)
+        path = request_url.path
         if path == "/api/health":
             self._send_json(200, {"status": "ok"})
             return
         if path == "/api/projects":
             self._send_json(200, {"projects": self.store.list_projects()})
+            return
+        revision_ids = history_ids(path)
+        if revision_ids:
+            self._send_requirements_result(
+                lambda: self.requirements_api.history(*revision_ids)
+            )
             return
         requirement_ids = item_ids(path)
         if requirement_ids:
@@ -343,8 +362,13 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
             return
         project_id = collection_project_id(path)
         if project_id:
+            query = parse_qs(request_url.query, keep_blank_values=True)
             self._send_requirements_result(
-                lambda: self.requirements_api.list(project_id)
+                lambda: self.requirements_api.list(
+                    project_id,
+                    text=self._query_parameter(query, "text"),
+                    priority=self._query_parameter(query, "priority"),
+                )
             )
             return
         if path.startswith("/api/projects/"):

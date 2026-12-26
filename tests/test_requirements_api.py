@@ -6,6 +6,7 @@ import threading
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from src.server import create_server
@@ -224,6 +225,93 @@ class RequirementsHttpTests(unittest.TestCase):
         status, updated_framing = self.request(framing_path, "PUT", saved)
         self.assertEqual(status, 200)
         self.assertEqual(updated_framing["step"], 2)
+
+    def test_searches_by_text_and_priority_and_returns_empty_results(self):
+        project = self.create_project("Projet recherche HTTP")
+        other_project = self.create_project("Autre projet recherche HTTP")
+        empty_project = self.create_project("Projet sans exigence")
+        collection_path = f"/api/projects/{project['id']}/requirements"
+        other_collection_path = f"/api/projects/{other_project['id']}/requirements"
+        empty_path = f"/api/projects/{empty_project['id']}/requirements"
+        mandatory_payload = {
+            **REQUIREMENT,
+            "description": "Le clavier reste réactif.",
+        }
+        optional_payload = {
+            **REQUIREMENT,
+            "title": "Thème facultatif",
+            "priority": "optional",
+            "acceptance_criteria": ["La palette est personnalisable."],
+        }
+        _, mandatory = self.request(collection_path, "POST", mandatory_payload)
+        _, optional = self.request(collection_path, "POST", optional_payload)
+        _, external = self.request(other_collection_path, "POST", mandatory_payload)
+
+        status, result = self.request(
+            collection_path + "?" + urlencode({"text": "RÉACTIF", "priority": "mandatory"})
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["requirements"], [mandatory])
+        self.assertNotIn(external["id"], [item["id"] for item in result["requirements"]])
+
+        status, result = self.request(
+            collection_path + "?" + urlencode({"text": "personnalisable", "priority": "optional"})
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["requirements"], [optional])
+
+        status, result = self.request(collection_path + "?" + urlencode({"text": "absent"}))
+        self.assertEqual(status, 200)
+        self.assertEqual(result["requirements"], [])
+        status, result = self.request(empty_path + "?" + urlencode({"priority": "mandatory"}))
+        self.assertEqual(status, 200)
+        self.assertEqual(result["requirements"], [])
+        status, result = self.request(collection_path + "?text=")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["requirements"], [mandatory, optional])
+
+        status, body = self.request(collection_path + "?priority=later")
+        self.assertEqual(status, 400)
+        self.assertIn("error", body)
+        status, body = self.request("/api/projects/missing-project/requirements?text=clavier")
+        self.assertEqual(status, 404)
+        self.assertIn("error", body)
+
+    def test_requirement_history_is_project_scoped_and_ordered(self):
+        first_project = self.create_project("Projet historique HTTP")
+        second_project = self.create_project("Autre projet historique HTTP")
+        first_collection = f"/api/projects/{first_project['id']}/requirements"
+        second_collection = f"/api/projects/{second_project['id']}/requirements"
+        status, created = self.request(first_collection, "POST", REQUIREMENT)
+        self.assertEqual(status, 201)
+        status, _ = self.request(
+            first_collection + f"/{created['id']}",
+            "PUT",
+            {**REQUIREMENT, "description": "Une révision consultable.", "expected_revision": 1},
+        )
+        self.assertEqual(status, 200)
+
+        status, result = self.request(first_collection + f"/{created['id']}/history")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [entry["revision"] for entry in result["history"]], [1, 2]
+        )
+        self.assertEqual(
+            [entry["action"] for entry in result["history"]], ["created", "updated"]
+        )
+        self.assertEqual(
+            result["history"][1]["snapshot"]["description"], "Une révision consultable."
+        )
+
+        for path in (
+            second_collection + f"/{created['id']}/history",
+            first_collection + "/missing-requirement/history",
+            "/api/projects/missing-project/requirements/REQ-missing/history",
+        ):
+            with self.subTest(path=path):
+                status, body = self.request(path)
+                self.assertEqual(status, 404)
+                self.assertIn("error", body)
 
 
 if __name__ == "__main__":

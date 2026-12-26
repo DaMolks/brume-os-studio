@@ -65,6 +65,66 @@ class RequirementsStoreTests(unittest.TestCase):
         self.assertEqual(len(self.store.list_requirements(self.project["id"])), 2)
         self.assertEqual(self.project_store.get_project(self.project["id"]), self.project)
 
+    def test_search_filters_by_text_and_priority_with_project_isolation(self):
+        mandatory = self.store.create_requirement(
+            self.project["id"],
+            requirement("Session graphique", description="Le clavier reste réactif."),
+        )
+        optional = self.store.create_requirement(
+            self.project["id"],
+            requirement(
+                "Thème facultatif",
+                priority="optional",
+                acceptance_criteria=["La palette est personnalisable."],
+            ),
+        )
+        external = self.store.create_requirement(
+            self.other_project["id"],
+            requirement("Session graphique", description="Le clavier reste réactif."),
+        )
+
+        self.assertEqual(
+            [item["id"] for item in self.store.search_requirements(
+                self.project["id"], text="RÉACTIF"
+            )],
+            [mandatory["id"]],
+        )
+        self.assertEqual(
+            [item["id"] for item in self.store.search_requirements(
+                self.project["id"], text="personnalisable", priority="optional"
+            )],
+            [optional["id"]],
+        )
+        self.assertEqual(
+            [item["id"] for item in self.store.search_requirements(
+                self.project["id"], text="clavier", priority="optional"
+            )],
+            [],
+        )
+        self.assertEqual(
+            [item["id"] for item in self.store.search_requirements(self.project["id"])],
+            [mandatory["id"], optional["id"]],
+        )
+        self.assertEqual(
+            [item["id"] for item in self.store.search_requirements(
+                self.project["id"], text="   "
+            )],
+            [mandatory["id"], optional["id"]],
+        )
+        self.assertEqual(
+            self.store.search_requirements(self.project["id"], text="absent"), []
+        )
+        self.assertNotIn(
+            external["id"],
+            [item["id"] for item in self.store.search_requirements(self.project["id"])],
+        )
+
+    def test_search_rejects_invalid_text_and_priority(self):
+        with self.assertRaisesRegex(ValueError, "texte"):
+            self.store.search_requirements(self.project["id"], text=12)
+        with self.assertRaisesRegex(ValueError, "priorité"):
+            self.store.search_requirements(self.project["id"], priority="later")
+
     def test_rejects_missing_projects_and_mandatory_requirements_without_criteria(self):
         with self.assertRaises(LookupError):
             self.store.create_requirement("missing-project", requirement())

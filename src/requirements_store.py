@@ -515,6 +515,45 @@ class RequirementsStore:
             rows = connection.execute(query, (project_id,)).fetchall()
             return [self._snapshot(connection, row) for row in rows]
 
+    def search_requirements(
+        self,
+        project_id: str,
+        *,
+        text: str | None = None,
+        priority: str | None = None,
+    ) -> list[dict]:
+        """Search active requirements by normalized text and optional priority."""
+        if text is not None and not isinstance(text, str):
+            raise ValueError("Le texte recherché doit être un texte.")
+        if priority is not None:
+            if not isinstance(priority, str):
+                raise ValueError("La priorité recherchée doit être un texte.")
+            priority = priority.strip()
+            if not priority:
+                priority = None
+            elif priority not in PRIORITIES:
+                raise ValueError("Choisis une priorité valide : mandatory, wanted ou optional.")
+
+        normalized_text = _normalized_key(text) if text is not None else ""
+        results = []
+        for requirement in self.list_requirements(project_id):
+            if priority is not None and requirement["priority"] != priority:
+                continue
+            if normalized_text:
+                searchable_text = (
+                    requirement["title"],
+                    requirement["category"],
+                    requirement["description"],
+                    *requirement["acceptance_criteria"],
+                )
+                if not any(
+                    normalized_text in _normalized_key(value)
+                    for value in searchable_text
+                ):
+                    continue
+            results.append(requirement)
+        return results
+
     def update_requirement(
         self,
         project_id: str,
