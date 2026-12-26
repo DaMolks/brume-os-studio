@@ -4,10 +4,11 @@ Ce plan donne un ordre de travail. Il ne verrouille pas de stack avant l’inspe
 
 ## État actuel
 
-- Fondation du dépôt et documentation initiale poussées sur `main`.
-- Incrément V0 local en cours : interface sombre desktop, création/reprise de projet et cadrage guidé persistant en huit étapes; 21 tests automatisés passent sur la tranche actuelle.
-- Le navigateur local a été exercé : création de projet, avancée de l’étape, sauvegarde automatique, reprise après navigation, dock à trois destinations et absence de scène dans Paramètres; le viewport 360 px ne déborde pas horizontalement.
-- La scène de bureau est une illustration décorative sans états d’agents réels.
+- Fondation du dépôt et première tranche persistante déjà poussées sur `main`.
+- Branche de travail `feat/win-native-desktop-shell` : shell d’application Windows native WPF (.NET 10), création/reprise de projets et cadrage persistant en huit étapes; le backend Python sert uniquement d’API locale.
+- Le build WPF passe avec 0 avertissement et 0 erreur; les 23 tests Python passent. La fenêtre native a été lancée sur Windows et un projet existant a été ouvert pour vérifier la vue Projet et son action de cadrage; le parcours complet n’a pas encore été exercé de bout en bout.
+- Dock limité à Accueil, Projet et Paramètres; aucun bouton Cadrage dans le dock. L’illustration 2D affichée en vue Projet est un placeholder décoratif; la scène 3D prévue n’est pas encore réalisée.
+- L’ancienne UI HTML est conservée comme prototype historique, pas comme interface du logiciel.
 - Providers/modèles connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison ISO ne sont pas implémentés; ce n’est pas encore le V0 complet.
 
 ## 0. Fondation — terminée

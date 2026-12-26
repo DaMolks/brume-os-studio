@@ -5,6 +5,7 @@
 ## Principes non négociables
 
 - Thème sombre imposé; interface desktop moderne, flat, sobre et lisible.
+- Interface livrée sous forme d’un logiciel Windows natif WPF; pas de page web, navigateur ou WebView2 comme coque produit.
 - Pas de barre applicative conventionnelle en haut ni de barre latérale persistante.
 - Dock inférieur limité à **Accueil**, **Projet** et **Paramètres**. Aucun bouton **Cadrage** dans le dock.
 - Le cadrage s’ouvre depuis le projet concerné, par une action contextuelle telle que « Commencer/Reprendre le cadrage ».
@@ -51,4 +52,4 @@ Une étape principale à la fois, saisie libre, relances utiles, progression, re
 
 ## État de réalisation
 
-Le premier incrément V0 conserve provisoirement le serveur Python standard, HTML/CSS/JavaScript sans dépendance de build et SQLite local hors du dépôt. Le style desktop est implémenté dans cette coque locale; l’empaquetage natif Windows et l’architecture finale restent à décider. Le cadrage persistant ne constitue pas encore le V0 complet : providers, agents, orchestration, VMs, construction Arch, essais graphiques et livraison restent à réaliser.
+Le shell Windows natif WPF (.NET 10) est en cours : il affiche Accueil, Projet, Paramètres, les projets persistants et le cadrage en huit étapes; le backend Python n’est appelé qu’en local pour l’API/SQLite. L’ancienne UI HTML est un prototype non utilisé par l’application. La persistance est couverte par tests et le build WPF est vérifié. Le rendu de Projet utilise encore un placeholder 2D décoratif, pas la scène 3D prévue. Ce slice ne constitue pas encore le V0 complet : providers, agents, orchestration, VMs, construction Arch, essais graphiques et livraison restent à réaliser.
