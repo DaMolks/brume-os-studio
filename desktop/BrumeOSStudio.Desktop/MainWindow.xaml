@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Brume OS Studio" Icon="Assets/Mark.png" MinWidth="370" MinHeight="290" WindowStartupLocation="Manual" Background="{StaticResource AppBackground}"
         Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
-        Loaded="Window_Loaded" Closed="Window_Closed">
+        Loaded="Window_Loaded" Closing="Window_Closing" Closed="Window_Closed"
+        PreviewKeyDown="Window_PreviewKeyDown">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="32" ResizeBorderThickness="5" GlassFrameThickness="0"
                   CornerRadius="8" UseAeroCaptionButtons="False"/>

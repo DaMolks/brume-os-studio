@@ -33,15 +33,41 @@ public sealed class AtelierConversationStore
         lock (_gate)
         {
             if (!File.Exists(path)) return [];
-            var document = JsonSerializer.Deserialize<ConversationDocument>(File.ReadAllText(path), JsonOptions)
-                ?? throw new InvalidDataException("Conversation locale illisible.");
-            if (!string.Equals(document.ProjectId, projectId, StringComparison.Ordinal))
-                throw new InvalidDataException("La conversation locale ne correspond pas au projet.");
+            var document = ReadDocument(path, projectId);
             return document.Messages ?? [];
         }
     }
 
-    public void Save(string projectId, IReadOnlyCollection<AtelierMessage> messages)
+    public string LoadDraft(string projectId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        var path = PathFor(projectId);
+        lock (_gate)
+        {
+            if (!File.Exists(path)) return "";
+            return ReadDocument(path, projectId).Draft ?? "";
+        }
+    }
+
+    public void SaveDraft(string projectId, string draft)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentNullException.ThrowIfNull(draft);
+        var path = PathFor(projectId);
+        lock (_gate)
+        {
+            var document = File.Exists(path)
+                ? ReadDocument(path, projectId)
+                : new ConversationDocument { ProjectId = projectId };
+            document.Draft = draft;
+            WriteDocument(path, document);
+        }
+    }
+
+    public void Save(
+        string projectId,
+        IReadOnlyCollection<AtelierMessage> messages,
+        string? composerDraft = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentNullException.ThrowIfNull(messages);
@@ -49,25 +75,40 @@ public sealed class AtelierConversationStore
             throw new ArgumentException("La conversation contient un message invalide.", nameof(messages));
 
         var path = PathFor(projectId);
-        var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var payload = JsonSerializer.Serialize(new ConversationDocument
-        {
-            ProjectId = projectId,
-            Messages = messages.ToList()
-        }, JsonOptions);
-
         lock (_gate)
         {
-            Directory.CreateDirectory(_directory);
-            try
+            var existingDraft = File.Exists(path) ? ReadDocument(path, projectId).Draft : null;
+            WriteDocument(path, new ConversationDocument
             {
-                File.WriteAllText(temporaryPath, payload, new UTF8Encoding(false));
-                File.Move(temporaryPath, path, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            }
+                ProjectId = projectId,
+                Messages = messages.ToList(),
+                Draft = composerDraft ?? existingDraft
+            });
+        }
+    }
+
+    private static ConversationDocument ReadDocument(string path, string projectId)
+    {
+        var document = JsonSerializer.Deserialize<ConversationDocument>(File.ReadAllText(path), JsonOptions)
+            ?? throw new InvalidDataException("Conversation locale illisible.");
+        if (!string.Equals(document.ProjectId, projectId, StringComparison.Ordinal))
+            throw new InvalidDataException("La conversation locale ne correspond pas au projet.");
+        return document;
+    }
+
+    private void WriteDocument(string path, ConversationDocument document)
+    {
+        var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var payload = JsonSerializer.Serialize(document, JsonOptions);
+        Directory.CreateDirectory(_directory);
+        try
+        {
+            File.WriteAllText(temporaryPath, payload, new UTF8Encoding(false));
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
     }
 
@@ -81,5 +122,6 @@ public sealed class AtelierConversationStore
     {
         [JsonPropertyName("project_id")] public string ProjectId { get; set; } = "";
         [JsonPropertyName("messages")] public List<AtelierMessage>? Messages { get; set; } = [];
+        [JsonPropertyName("draft")] public string? Draft { get; set; }
     }
 }

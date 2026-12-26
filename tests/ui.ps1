@@ -8,6 +8,15 @@ if($action.StartsWith('+')) {
  $check.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle();exit
 }
 if($action -eq 'list') { $items | % {if($_.Current.ControlType.ProgrammaticName -match 'Button|Edit'){ $_.Current.Name }};exit }
+if($action -eq 'texts') { $items | % {if($_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text'){ $_.Current.Name }};exit }
+if($action.StartsWith('value:')) {
+ $edits=@($items|? {$_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit'})
+ $edits[[int]::Parse($action.Substring(6))].GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value;exit
+}
+if($action.StartsWith('readonly:')) {
+ $edits=@($items|? {$_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit'})
+ $edits[[int]::Parse($action.Substring(9))].GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.IsReadOnly;exit
+}
 if($action.StartsWith('=')) {
  $edits=@($items|? {$_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit'})
  $edits[[int]::Parse($action.Substring(1,1))].GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($action.Substring(2));exit

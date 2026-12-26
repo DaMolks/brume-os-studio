@@ -67,12 +67,12 @@ Prérequis : J0.
 
 ### 3. Sauvegarde, persistance et reprise
 - [ ] J1.024 [Partiel] Sauvegarde lors des changements de vue.
-- [ ] J1.025 Correction de la perte de données à la fermeture.
-- [ ] J1.026 Sauvegarde automatique après modification.
-- [ ] J1.027 Sauvegarde lors de `Alt + F4`.
-- [ ] J1.028 Raccourci `Ctrl + S`.
-- [ ] J1.029 Indicateur discret de sauvegarde.
-- [ ] J1.030 Conservation d’une réponse conversationnelle non envoyée.
+- [x] J1.025 Correction de la perte de données à la fermeture.
+- [x] J1.026 Sauvegarde automatique après modification.
+- [x] J1.027 Sauvegarde lors de `Alt + F4`.
+- [ ] J1.028 [Partiel] Raccourci `Ctrl + S` (test du geste isolé, sans frappe UI de bout en bout).
+- [x] J1.029 Indicateur discret de sauvegarde.
+- [x] J1.030 Conservation d’une réponse conversationnelle non envoyée.
 - [ ] J1.031 Récupération après plantage.
 - [ ] J1.032 Restauration après interruption brutale.
 - [ ] J1.033 Résolution graphique des conflits de modifications.

@@ -35,6 +35,36 @@ internal static class AtelierConversationStoreTests
         }
     }
 
+    public static void PersistsComposerDraftsSeparatelyPerProject()
+    {
+        var scratch = Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath();
+        var directory = Path.Combine(scratch, "brume-atelier-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new AtelierConversationStore(directory);
+            store.SaveDraft("project-a", "Réponse commencée mais non envoyée");
+            store.Save("project-a", [new AtelierMessage("user", "Message déjà envoyé", DateTimeOffset.UtcNow)]);
+            var reopened = new AtelierConversationStore(directory);
+            var restoredDraft = reopened.LoadDraft("project-a");
+            var otherProjectDraft = reopened.LoadDraft("project-b");
+            var messages = reopened.Load("project-a");
+
+            Check(restoredDraft == "Réponse commencée mais non envoyée",
+                "An unsent composer draft must survive a restart and later conversation saves.");
+            Check(otherProjectDraft == "", "Composer drafts must remain isolated per project.");
+            Check(messages.Count == 1 && messages[0].Text == "Message déjà envoyé",
+                "Persisting a composer draft must not replace the conversation history.");
+
+            reopened.Save("project-a", messages, composerDraft: "");
+            Check(reopened.LoadDraft("project-a") == "",
+                "Sending a message must clear its composer draft atomically with the conversation update.");
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);

@@ -29,24 +29,27 @@ u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
 import win32gui as w, win32process
 from PIL import Image
 root = pathlib.Path(__file__).resolve().parents[1]
-p = root / 'artifacts' / 'recette'
-p.mkdir(parents=True, exist_ok=True)
+evidence_root = pathlib.Path(os.environ['LOCALAPPDATA']) / 'hermes' / 'cache' / 'scratch' / 'brume-v0-recette'
+p = evidence_root / sys.argv[1]
+p.mkdir(parents=True, exist_ok=False)
 import os, tempfile
 store = tempfile.TemporaryDirectory(dir=p)
 os.environ['BRUME_OS_DATA_DIR'] = store.name
 isolated = subprocess.STARTUPINFO()
 isolated.lpDesktop = 'WinSta0\\' + sys.argv[1]
-proc = subprocess.Popen([str(root / 'desktop/BrumeOSStudio.Desktop/bin/Recette/net10.0-windows/Brume OS Studio.exe')], startupinfo=isolated)
-try:
-    for i in range(60):
-        wins = []
-        w.EnumWindows(lambda h, _: wins.append(h) if win32process.GetWindowThreadProcessId(h)[1] == proc.pid and w.GetWindowText(h) == 'Brume OS Studio' else None, None)
-        if wins:
-            break
+def launch_client():
+    child = subprocess.Popen([str(root / 'desktop/BrumeOSStudio.Desktop/bin/Recette/net10.0-windows/Brume OS Studio.exe')], startupinfo=isolated)
+    for _ in range(60):
+        windows = []
+        w.EnumWindows(lambda handle, _: windows.append(handle) if win32process.GetWindowThreadProcessId(handle)[1] == child.pid and w.GetWindowText(handle) == 'Brume OS Studio' else None, None)
+        if windows:
+            time.sleep(2)
+            return child, windows[0]
         time.sleep(0.15)
-    h = wins[0]
-    time.sleep(2)
+    raise TimeoutError('Client de recette introuvable sur le bureau privé.')
 
+proc, h = launch_client()
+try:
     def snap(name):
         time.sleep(0.45)
         folder = pathlib.Path(store.name)
@@ -74,8 +77,23 @@ try:
     assert w.GetWindowRect(h) == (X, Y, X + W, Y + H)
 
     def ui(action):
-        subprocess.run(['powershell', '-NoProfile', '-File', str(root / 'tests' / 'ui.ps1'), str(h), action], check=True, startupinfo=isolated, creationflags=subprocess.CREATE_NO_WINDOW)
+        if action == 'CloseX':
+            w.PostMessage(h, 0x0112, 0xF060, 0)
+            time.sleep(0.35)
+            return ''
+        if action == 'Alt+F4':
+            w.PostMessage(h, 0x0104, 0x73, 0x203E0001)
+            w.PostMessage(h, 0x0105, 0x73, 0xE03E0001)
+            time.sleep(0.35)
+            return ''
+        result = subprocess.run(['powershell', '-NoProfile', '-File', str(root / 'tests' / 'ui.ps1'), str(h), action],
+            check=False, startupinfo=isolated, creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True, text=True, encoding='cp850', errors='replace')
+        if result.returncode != 0:
+            print(result.stdout, result.stderr, flush=True)
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
         time.sleep(0.35)
+        return result.stdout.strip()
     assert (pathlib.Path(store.name) / 'state.sqlite3').exists(), 'Stockage non isolé'
     assert w.ClientToScreen(h, (0, 0)) == (X, Y)
     # WM_NCHITTEST : déplacement dans le titre et redimensionnement à gauche.
@@ -91,7 +109,82 @@ try:
     ui('=1Poste de retouche photo sur Arch Linux')
     ui('Créer le projet')
     snap('example')
-    ui('Démarrer le dialogue');snap('dialogue');ui('Édition directe')
+
+    import hashlib, json, sqlite3
+    from contextlib import closing
+    from datetime import datetime, timezone
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        project_id = db.execute('select id from projects').fetchone()[0]
+    conversation_dir = pathlib.Path(store.name) / 'AtelierConversations'
+    conversation_dir.mkdir()
+    conversation_path = conversation_dir / (hashlib.sha256(project_id.encode('utf-8')).hexdigest().upper() + '.json')
+    conversation_path.write_text(json.dumps({
+        'project_id': project_id,
+        'messages': [
+            {'role': 'user', 'text': 'Je veux un poste photo.', 'created_at': datetime.now(timezone.utc).isoformat()},
+            {'role': 'assistant', 'text': 'Quel problème doit-il résoudre ?', 'created_at': datetime.now(timezone.utc).isoformat()}
+        ],
+        'draft': ''
+    }, ensure_ascii=False), encoding='utf-8')
+    ui('Projet')
+    ui('Reprendre le dialogue')
+    snap('conversation')
+    ui('=0Réponse conversationnelle non envoyée')
+    ui('Alt+F4')
+    proc.wait(timeout=10)
+    conversation = json.loads(conversation_path.read_text(encoding='utf-8'))
+    assert conversation['draft'] == 'Réponse conversationnelle non envoyée', \
+        'J1.030 : la réponse non envoyée doit être conservée à la fermeture.'
+    print('J1.030 brouillon conversationnel conservé à la fermeture.')
+
+    proc, h = launch_client()
+    ui('Ouvrir Aube OS')
+    ui('Reprendre le dialogue')
+    assert ui('value:0') == 'Réponse conversationnelle non envoyée', \
+        'J1.030 : la réponse non envoyée doit être restaurée à la reprise.'
+    snap('conversation-restored')
+    ui('Projet')
+    ui('Édition directe')
+    ui('=0Réponse enregistrée automatiquement')
+    time.sleep(1.6)
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        row = db.execute('select data_json from framing').fetchone()
+        data = json.loads(row[0]) if row else {}
+    assert data.get('answers', [{}])[0].get('text') == 'Réponse enregistrée automatiquement', \
+        'J1.026 : la modification doit être persistée sans clic sur Enregistrer ni navigation.'
+    assert 'Brouillon enregistré' in ui('texts'), 'J1.029 : l’état de sauvegarde doit être visible.'
+    print('J1.026 autosauvegarde confirmée.')
+    snap('autosaved')
+
+    ui('=0Réponse conservée par la croix')
+    ui('CloseX')
+    proc.wait(timeout=10)
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        data = json.loads(db.execute('select data_json from framing').fetchone()[0])
+    assert data['answers'][0]['text'] == 'Réponse conservée par la croix', \
+        'J1.025 : la fermeture par la croix doit préserver la dernière saisie.'
+    print('J1.025 fermeture par la croix confirmée.')
+
+    proc, h = launch_client()
+    ui('Ouvrir Aube OS')
+    ui('Édition directe')
+    assert ui('value:0') == 'Réponse conservée par la croix', \
+        'J1.025 : la saisie doit être restaurée après fermeture par la croix.'
+    ui('=0Réponse conservée par Alt+F4')
+    ui('Alt+F4')
+    proc.wait(timeout=10)
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        data = json.loads(db.execute('select data_json from framing').fetchone()[0])
+    assert data['answers'][0]['text'] == 'Réponse conservée par Alt+F4', \
+        'J1.025/J1.027 : la fermeture de la fenêtre doit attendre et préserver la dernière saisie.'
+    print('J1.027 Alt+F4 et reprise confirmés.')
+
+    proc, h = launch_client()
+    ui('Ouvrir Aube OS')
+    ui('Édition directe')
+    assert ui('value:0') == 'Réponse conservée par Alt+F4', \
+        'J1.025 : la dernière saisie doit être restaurée après fermeture et redémarrage.'
+    snap('framing-restored')
     for i, answer in enumerate(['Retoucher des photos', 'Photographes', 'Importer et trier', 'Développement RAW', 'PC Intel', 'Travail hors ligne', 'Vérifier le démarrage', 'Configuration retenue'], 1):
         ui('=0' + answer)
         if i == 1:
@@ -113,9 +206,19 @@ try:
             ui('Continuer')
     ui('Valider le cadrage')
     snap('validated')
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        validation_row = db.execute('select data_json, validated_at from framing').fetchone()
+        assert validation_row[1], 'La validation explicite doit inscrire validated_at.'
+        validation_data = json.loads(validation_row[0])
+        assert validation_data['requirements'][0]['title'] == 'Démarrage UEFI'
+        assert validation_data['requirements'][0]['acceptance'] == 'Atteindre le bureau en VM UEFI'
     ui('Projet')
     ui('Consulter le cadrage')
     snap('locked')
+    assert ui('readonly:0') == 'True', 'Un cadrage validé doit être en lecture seule.'
+    locked_texts = ui('texts')
+    assert 'lecture seule' in locked_texts, 'L’état de validation doit être annoncé.'
+    assert 'Cadrage validé' in locked_texts, 'L’état de sauvegarde ne doit pas revenir à brouillon après reprise.'
     import sqlite3
     with sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3') as db:
         data, stamp = db.execute('select data_json, validated_at from framing').fetchone()
@@ -124,6 +227,6 @@ try:
         print('Cadrage enregistré, rouvert et validé.')
     db.close()
 finally:
-    if wins:
-        w.PostMessage(wins[0], 16, 0, 0)
+    if h and w.IsWindow(h):
+        w.PostMessage(h, 16, 0, 0)
     proc.wait(6)

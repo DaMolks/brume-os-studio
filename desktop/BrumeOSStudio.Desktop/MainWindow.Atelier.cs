@@ -15,6 +15,8 @@ public partial class MainWindow
     private List<AtelierMessage> _atelierMessages = [];
     private FramingDraftDto? _atelierDraft;
     private TextBox? _atelierMessageInput;
+    private TextBlock? _atelierDraftStatusText;
+    private string _atelierComposerDraft = "";
     private string _atelierStatus = "";
     private bool _atelierSending;
 
@@ -24,6 +26,7 @@ public partial class MainWindow
         try
         {
             _atelierMessages = _atelierStore.Load(_selectedProject.Id).ToList();
+            _atelierComposerDraft = _atelierStore.LoadDraft(_selectedProject.Id);
             _atelierDraft = await _api.GetFramingAsync(_selectedProject.Id, _atelierLifetime.Token);
             _atelierStatus = "";
             ShowAtelier();
@@ -67,11 +70,19 @@ public partial class MainWindow
         if (_atelierStatus.Length > 0) compose.Children.Add(Muted(_atelierStatus));
         var first = _atelierMessages.Count == 0;
         _atelierMessageInput = InputBox("Réponse libre", 74, true);
+        _atelierMessageInput.Text = _atelierComposerDraft;
         var send = PrimaryButton(first ? "Lancer le dialogue" : "Envoyer", async (_, _) => await SendAtelierMessageAsync());
         send.IsEnabled = available && !_atelierSending;
         if (!first && !_atelierSending)
         {
             compose.Children.Add(_atelierMessageInput);
+            var input = _atelierMessageInput;
+            var projectId = _selectedProject.Id;
+            _atelierDraftStatusText = Muted(_atelierComposerDraft.Length == 0
+                ? "Aucune réponse non envoyée"
+                : "Réponse enregistrée localement");
+            compose.Children.Add(_atelierDraftStatusText);
+            input.TextChanged += (_, _) => SaveAtelierComposerDraft(projectId, input);
             _atelierMessageInput.KeyDown += async (_, e) =>
             {
                 if (e.Key == System.Windows.Input.Key.Enter && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
@@ -164,7 +175,7 @@ public partial class MainWindow
         _atelierMessages.Add(new AtelierMessage("user", text, DateTimeOffset.UtcNow));
         try
         {
-            _atelierStore.Save(project.Id, _atelierMessages);
+            _atelierStore.Save(project.Id, _atelierMessages, composerDraft: "");
         }
         catch (Exception error)
         {
@@ -173,6 +184,7 @@ public partial class MainWindow
             return;
         }
 
+        _atelierComposerDraft = "";
         _atelierMessageInput.Text = "";
         _atelierSending = true;
         DockBar.IsEnabled = false;
@@ -285,5 +297,46 @@ public partial class MainWindow
     {
         _currentView = "closed";
         _atelierLifetime.Cancel();
+    }
+
+    private void SaveAtelierComposerDraft(string projectId, TextBox input)
+    {
+        _atelierComposerDraft = input.Text;
+        try
+        {
+            _atelierStore.SaveDraft(projectId, _atelierComposerDraft);
+            if (_atelierDraftStatusText is not null)
+                _atelierDraftStatusText.Text = _atelierComposerDraft.Length == 0
+                    ? "Aucune réponse non envoyée"
+                    : "Réponse enregistrée localement";
+        }
+        catch (Exception)
+        {
+            if (_atelierDraftStatusText is not null)
+                _atelierDraftStatusText.Text = "Réponse non enregistrée";
+        }
+    }
+
+    private bool SavePendingAtelierDraft()
+    {
+        if (_currentView != "atelier" || _selectedProject is null || _atelierMessageInput is null)
+            return true;
+        try
+        {
+            _atelierComposerDraft = _atelierMessageInput.Text;
+            _atelierStore.SaveDraft(_selectedProject.Id, _atelierComposerDraft);
+            if (_atelierDraftStatusText is not null)
+                _atelierDraftStatusText.Text = _atelierComposerDraft.Length == 0
+                    ? "Aucune réponse non envoyée"
+                    : "Réponse enregistrée localement";
+            return true;
+        }
+        catch (Exception error)
+        {
+            if (_atelierDraftStatusText is not null)
+                _atelierDraftStatusText.Text = "Réponse non enregistrée";
+            ShowError(error);
+            return false;
+        }
     }
 }

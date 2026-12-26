@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Automation;
 using System.Windows.Media.Imaging;
@@ -40,8 +42,15 @@ public partial class MainWindow : Window
     private ProjectDto? _selectedProject;
     private FramingDraftDto? _draft;
     private bool _loaded;
-    private bool _saved;
     private string _currentView = "home";
+    private readonly SemaphoreSlim _framingSaveLock = new(1, 1);
+    private System.Windows.Threading.DispatcherTimer? _framingAutosaveTimer;
+    private TextBlock? _framingSaveStatus;
+    private string _framingSaveStatusText = "Brouillon à jour";
+    private bool _framingDirty;
+    private int _framingEditVersion;
+    private bool _allowClose;
+    private bool _closeSaveInProgress;
 
     public MainWindow()
     {
@@ -81,6 +90,50 @@ public partial class MainWindow : Window
         CancelAtelierRequest();
         _api?.Dispose();
         _backend.Dispose();
+    }
+
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_allowClose) return;
+        e.Cancel = true;
+        if (_closeSaveInProgress) return;
+
+        _closeSaveInProgress = true;
+        var wasViewEnabled = ViewHost.IsEnabled;
+        var wasDockEnabled = DockBar.IsEnabled;
+        ViewHost.IsEnabled = false;
+        DockBar.IsEnabled = false;
+        try
+        {
+            _framingAutosaveTimer?.Stop();
+            if (_currentView == "framing" && _draft?.ValidatedAt is null)
+            {
+                while (_framingDirty)
+                    if (!await SaveFramingAsync(validate: false)) return;
+            }
+            if (!SavePendingAtelierDraft()) return;
+
+            _allowClose = true;
+            Close();
+        }
+        finally
+        {
+            _closeSaveInProgress = false;
+            if (!_allowClose)
+            {
+                ViewHost.IsEnabled = wasViewEnabled;
+                DockBar.IsEnabled = wasDockEnabled;
+            }
+        }
+    }
+
+    private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_currentView != "framing" || _draft?.ValidatedAt is not null ||
+            !FramingSaveShortcut.Matches(e.Key, Keyboard.Modifiers))
+            return;
+        e.Handled = true;
+        await SaveDraftAsync();
     }
 
     private UIElement BuildLoadingView()
@@ -290,6 +343,12 @@ public partial class MainWindow : Window
             progress.Children.Add(new Border { Background = Ink(i <= step ? "Accent" : "Border"),
                 Height = 3, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0,0,5,0) });
         editor.Children.Add(progress);
+        if (_draft.ValidatedAt is not null)
+        {
+            var validationStatus = Muted("Cadrage validé · lecture seule");
+            AutomationProperties.SetName(validationStatus, "Cadrage validé · lecture seule");
+            editor.Children.Add(validationStatus);
+        }
         editor.Children.Add(SectionPageHeading(StepTitles[step - 1]));
         if (_draft.ValidatedAt == null) editor.Children.Add(Paragraph(StepPrompts[step - 1]));
         var answer = InputBox("Écris ta réponse…", 106, multiline: true);
@@ -298,7 +357,10 @@ public partial class MainWindow : Window
         answer.TextChanged += (_, _) =>
         {
             if (_draft.Answers.Count >= step)
+            {
                 _draft.Answers[step - 1].Text = answer.Text;
+                MarkFramingDirty();
+            }
         };
         editor.Children.Add(answer);
 
@@ -322,7 +384,10 @@ public partial class MainWindow : Window
             radio.Checked += (_, _) =>
             {
                 if (_draft.Answers.Count >= step && radio.Tag is string selectedKind)
+                {
                     _draft.Answers[step - 1].Kind = selectedKind;
+                    MarkFramingDirty();
+                }
             };
             kinds.Children.Add(radio);
         }
@@ -353,19 +418,10 @@ public partial class MainWindow : Window
                 controls.Children.Add(PrimaryButton("Valider le cadrage", async (_, _) => await ValidateFramingAsync()));
             }
         }
-        else
-        {
-            controls.Children.Add(Muted("Validé — lecture seule", 16));
-        }
         editor.Children.Add(controls);
-        if (_saved)
-        {
-            var confirmation = Muted("Brouillon enregistré");
-            editor.Children.Add(confirmation);
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            timer.Tick += (_, _) => { timer.Stop(); editor.Children.Remove(confirmation); };
-            timer.Start();
-        }
+        _framingSaveStatus = Muted(_framingSaveStatusText);
+        AutomationProperties.SetName(_framingSaveStatus, _framingSaveStatusText);
+        editor.Children.Add(_framingSaveStatus);
 
         panel.Children.Add(editor);
         panel.Children.Add(ScenePanel());
@@ -391,8 +447,12 @@ public partial class MainWindow : Window
     private void SetBootMode(string value, bool selected)
     {
         if (_draft is null) return;
-        if (selected && !_draft.BootModes.Contains(value)) _draft.BootModes.Add(value);
-        if (!selected) _draft.BootModes.Remove(value);
+        if (selected && !_draft.BootModes.Contains(value))
+        {
+            _draft.BootModes.Add(value);
+            MarkFramingDirty();
+        }
+        if (!selected && _draft.BootModes.Remove(value)) MarkFramingDirty();
     }
 
     private UIElement BuildRequirementEditor()
@@ -405,13 +465,13 @@ public partial class MainWindow : Window
         var title = InputBox("Titre de l’exigence", 48);
         title.Text = requirement.Title;
         title.IsReadOnly = _draft.ValidatedAt is not null;
-        title.TextChanged += (_, _) => requirement.Title = title.Text;
+        title.TextChanged += (_, _) => { requirement.Title = title.Text; MarkFramingDirty(); };
         content.Children.Add(title);
         content.Children.Add(FieldLabel("Critère d’acceptation"));
         var acceptance = InputBox("Critère d’acceptation vérifiable", 82, multiline: true);
         acceptance.Text = requirement.Acceptance;
         acceptance.IsReadOnly = _draft.ValidatedAt is not null;
-        acceptance.TextChanged += (_, _) => requirement.Acceptance = acceptance.Text;
+        acceptance.TextChanged += (_, _) => { requirement.Acceptance = acceptance.Text; MarkFramingDirty(); };
         content.Children.Add(acceptance);
         return content;
     }
@@ -461,9 +521,12 @@ public partial class MainWindow : Window
     private async Task OpenFramingAsync()
     {
         if (_api is null || _selectedProject is null) return;
+        if (!SavePendingAtelierDraft()) return;
         try
         {
             _draft = await _api.GetFramingAsync(_selectedProject.Id);
+            _framingDirty = false;
+            _framingSaveStatusText = _draft.ValidatedAt is null ? "Brouillon à jour" : "Cadrage validé";
             ShowFraming();
         }
         catch (Exception error)
@@ -477,6 +540,7 @@ public partial class MainWindow : Window
         if (_draft is null || nextStep is < 1 or > 8) return;
         var previousStep = _draft.Step;
         _draft.Step = nextStep;
+        MarkFramingDirty();
         if (!await SaveFramingAsync(validate: false))
         {
             if (_draft is not null) _draft.Step = previousStep;
@@ -488,10 +552,8 @@ public partial class MainWindow : Window
 
     private async Task SaveDraftAsync()
     {
-        if (!await SaveFramingAsync(validate: false)) return;
-        _saved = true;
-        ShowFraming();
-        _saved = false;
+        if (_draft?.ValidatedAt is null)
+            await SaveFramingAsync(validate: false, force: true);
     }
 
     private async Task ValidateFramingAsync()
@@ -505,30 +567,122 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<bool> SaveFramingAsync(bool validate)
+    private async Task<bool> SaveFramingAsync(bool validate, bool force = false)
     {
         if (_api is null || _draft is null || _selectedProject is null) return false;
+        if (!validate && !force && !_framingDirty) return true;
+        _framingAutosaveTimer?.Stop();
+        await _framingSaveLock.WaitAsync();
         try
         {
-            _draft = await _api.SaveFramingAsync(_selectedProject.Id, _draft, validate);
+            if (!validate && !force && !_framingDirty) return true;
+            var projectId = _selectedProject.Id;
+            var editVersion = _framingEditVersion;
+            var snapshot = CloneFraming(_draft);
+            SetFramingSaveStatus("Enregistrement…");
+            var wasEnabled = ViewHost.IsEnabled;
+            if (validate) ViewHost.IsEnabled = false;
+            FramingDraftDto saved;
+            try
+            {
+                saved = await _api.SaveFramingAsync(projectId, snapshot, validate);
+            }
+            finally
+            {
+                if (validate) ViewHost.IsEnabled = wasEnabled;
+            }
+
+            if (_draft is null) return false;
+            if (editVersion == _framingEditVersion)
+            {
+                FramingDraftSaveMerger.ApplyMetadataInPlace(_draft, saved);
+                _framingDirty = false;
+                SetFramingSaveStatus(validate ? "Cadrage validé" : "Brouillon enregistré");
+            }
+            else
+            {
+                _draft.Revision = saved.Revision;
+                _framingDirty = true;
+                SetFramingSaveStatus("Modifications en attente");
+                if (_currentView == "framing") ScheduleFramingAutosave();
+            }
             return true;
         }
         catch (FramingConflictException error)
         {
+            SetFramingSaveStatus("Échec de l’enregistrement — recharge nécessaire");
             MessageBox.Show(this, error.Message, "Conflit de cadrage", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception error)
         {
+            SetFramingSaveStatus("Échec de l’enregistrement — réessaie");
             ShowError(error);
         }
+        finally
+        {
+            _framingSaveLock.Release();
+        }
         return false;
+    }
+
+    private static FramingDraftDto CloneFraming(FramingDraftDto draft) => new()
+    {
+        Revision = draft.Revision,
+        Step = draft.Step,
+        ValidatedAt = draft.ValidatedAt,
+        Answers = draft.Answers.Select(answer => new AnswerDto { Text = answer.Text, Kind = answer.Kind }).ToList(),
+        BootModes = draft.BootModes.ToList(),
+        Requirements = draft.Requirements.Select(requirement => new RequirementDto
+        {
+            Title = requirement.Title,
+            Priority = requirement.Priority,
+            Acceptance = requirement.Acceptance
+        }).ToList()
+    };
+
+    private void MarkFramingDirty()
+    {
+        if (_draft?.ValidatedAt is not null) return;
+        _framingEditVersion++;
+        _framingDirty = true;
+        SetFramingSaveStatus("Modifications en attente");
+        if (_currentView == "framing") ScheduleFramingAutosave();
+    }
+
+    private void ScheduleFramingAutosave()
+    {
+        if (_framingAutosaveTimer is null)
+        {
+            _framingAutosaveTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(1)
+            };
+            _framingAutosaveTimer.Tick += async (_, _) =>
+            {
+                _framingAutosaveTimer.Stop();
+                if (_currentView == "framing" && _framingDirty)
+                    await SaveFramingAsync(validate: false);
+            };
+        }
+        _framingAutosaveTimer.Stop();
+        _framingAutosaveTimer.Start();
+    }
+
+    private void SetFramingSaveStatus(string text)
+    {
+        _framingSaveStatusText = text;
+        if (_framingSaveStatus is null) return;
+        _framingSaveStatus.Text = text;
+        AutomationProperties.SetName(_framingSaveStatus, text);
     }
 
     private async Task<bool> SaveBeforeLeavingFramingAsync()
     {
         if (_currentView != "framing" || _draft is null || _draft.ValidatedAt is not null)
             return true;
-        return await SaveFramingAsync(validate: false);
+        while (_framingDirty)
+            if (!await SaveFramingAsync(validate: false)) return false;
+        return true;
     }
 
     private async Task RefreshProjectsAsync()
@@ -541,6 +695,7 @@ public partial class MainWindow : Window
 
     private async void Home_Click(object sender, RoutedEventArgs e)
     {
+        if (!SavePendingAtelierDraft()) return;
         if (!await SaveBeforeLeavingFramingAsync()) return;
         await RefreshProjectsAsync();
         ShowHome();
@@ -548,6 +703,7 @@ public partial class MainWindow : Window
 
     private async void Project_Click(object sender, RoutedEventArgs e)
     {
+        if (!SavePendingAtelierDraft()) return;
         if (!await SaveBeforeLeavingFramingAsync()) return;
         await RefreshProjectsAsync();
         if (_selectedProject is null && _projects.Count > 0) _selectedProject = _projects[0];
@@ -556,6 +712,7 @@ public partial class MainWindow : Window
 
     private async void Settings_Click(object sender, RoutedEventArgs e)
     {
+        if (!SavePendingAtelierDraft()) return;
         if (!await SaveBeforeLeavingFramingAsync()) return;
         ShowSettings();
     }
