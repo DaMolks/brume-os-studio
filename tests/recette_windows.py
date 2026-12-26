@@ -32,6 +32,7 @@ root = pathlib.Path(__file__).resolve().parents[1]
 evidence_root = pathlib.Path(os.environ['LOCALAPPDATA']) / 'hermes' / 'cache' / 'scratch' / 'brume-v0-recette'
 p = evidence_root / sys.argv[1]
 p.mkdir(parents=True, exist_ok=False)
+print('Preuves isolées :', p, flush=True)
 import os, tempfile
 store = tempfile.TemporaryDirectory(dir=p)
 os.environ['BRUME_OS_DATA_DIR'] = store.name
@@ -56,14 +57,28 @@ try:
         frame = folder / 'frame.png'
         frame.unlink(missing_ok=True)
         (folder / 'capture.request').touch()
-        for _ in range(100):
-            if frame.exists(): break
+        captured = None
+        last_capture_error = None
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if not frame.exists():
+                time.sleep(.1)
+                continue
+            try:
+                with Image.open(frame) as pending:
+                    pending.load()
+                    captured = pending.copy()
+                break
+            except (OSError, PermissionError) as error:
+                last_capture_error = error
             time.sleep(.1)
-        with Image.open(frame) as im:
-            assert im.convert('L').getextrema()[1] > 100, 'Capture vide'
-            im.save(p / (name + '.png'))
-            im.thumbnail((760, 500))
-            im.save(p / (name + '-s.png'))
+        if captured is None:
+            raise TimeoutError(f'Capture non lisible après 10 s : {last_capture_error}')
+        assert captured.convert('L').getextrema()[1] > 100, 'Capture vide'
+        captured.save(p / (name + '.png'))
+        captured.thumbnail((760, 500))
+        captured.save(p / (name + '-s.png'))
+        captured.close()
         print(name, flush=True)
     corner = c.c_int()
     assert c.windll.dwmapi.DwmGetWindowAttribute(c.c_void_p(h), 33, c.byref(corner), 4) == 0 and corner.value == 2
@@ -101,6 +116,40 @@ try:
             raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
         time.sleep(0.35)
         return result.stdout.strip()
+    def text_bounds(name):
+        safe_name = name.replace("'", "''")
+        command = (
+            'Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes;'
+            f'$root=[Windows.Automation.AutomationElement]::FromHandle([intptr]{h});'
+            '$items=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition);'
+            f"$item=$items | ? {{$_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' -and $_.Current.Name -eq '{safe_name}'}} | select -First 1;"
+            "if($item){$r=$item.Current.BoundingRectangle;[Console]::WriteLine(('{0}|{1}|{2}|{3}' -f $r.X,$r.Y,$r.Width,$r.Height))}"
+        )
+        result = subprocess.run(['powershell', '-NoProfile', '-Command', command],
+            check=False, startupinfo=isolated, creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True, text=True, encoding='cp850', errors='replace')
+        if result.returncode != 0:
+            print(result.stdout, result.stderr, flush=True)
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+        value = result.stdout.strip()
+        return tuple(float(part) for part in value.split('|')) if value else None
+    def scroll_to_percent(percent):
+        command = (
+            'Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes;'
+            f'$root=[Windows.Automation.AutomationElement]::FromHandle([intptr]{h});'
+            '$items=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition);'
+            '$target=$null;foreach($item in $items){try{$candidate=$item.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern);'
+            'if($candidate.Current.VerticallyScrollable){$target=$candidate;break}}catch{}};'
+            f'if($target){{$target.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll,{percent:.1f});'
+            "[Console]::WriteLine('True')}else{[Console]::WriteLine('False')}"
+        )
+        result = subprocess.run(['powershell', '-NoProfile', '-Command', command],
+            check=False, startupinfo=isolated, creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True, text=True, encoding='cp850', errors='replace')
+        if result.returncode != 0:
+            print(result.stdout, result.stderr, flush=True)
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+        return result.stdout.strip() == 'True'
     assert (pathlib.Path(store.name) / 'state.sqlite3').exists(), 'Stockage non isolé'
     assert w.ClientToScreen(h, (0, 0)) == (X, Y)
     # WM_NCHITTEST : déplacement dans le titre et redimensionnement à gauche.
@@ -125,17 +174,38 @@ try:
     conversation_dir = pathlib.Path(store.name) / 'AtelierConversations'
     conversation_dir.mkdir()
     conversation_path = conversation_dir / (hashlib.sha256(project_id.encode('utf-8')).hexdigest().upper() + '.json')
-    conversation_path.write_text(json.dumps({
-        'project_id': project_id,
-        'messages': [
-            {'role': 'user', 'text': 'Je veux un poste photo.', 'created_at': datetime.now(timezone.utc).isoformat()},
-            {'role': 'assistant', 'text': 'Quel problème doit-il résoudre ?', 'created_at': datetime.now(timezone.utc).isoformat()}
-        ],
-        'draft': ''
-    }, ensure_ascii=False), encoding='utf-8')
+    dialogue_messages = [
+        {
+            'role': 'user',
+            'text': 'Je veux un poste de retouche photo utilisable hors ligne.',
+            'created_at': datetime.now(timezone.utc).isoformat()
+        },
+        {
+            'role': 'assistant',
+            'text': 'Synthèse : Tu vises un poste photo local sur Arch Linux.\n'
+                    'Conseil : Partir du flux de travail avant de choisir les applications.\n'
+                    'Question : Quelle étape photo doit être la plus fluide en premier ?',
+            'created_at': datetime.now(timezone.utc).isoformat()
+        }
+    ]
+    def save_conversation(messages, draft=''):
+        conversation_path.write_text(json.dumps({
+            'project_id': project_id,
+            'messages': messages,
+            'draft': draft
+        }, ensure_ascii=False), encoding='utf-8')
+    save_conversation(dialogue_messages)
     ui('Projet')
     ui('Reprendre le dialogue')
-    snap('conversation')
+    dialogue_text = ui('texts')
+    assert 'Quelle étape photo doit être la plus fluide en premier ?' in dialogue_text, \
+        'J2 : la capture du dialogue doit montrer une réponse structurée et une seule question.'
+    assert 'Réponse libre' in dialogue_text, \
+        'J2 : le champ de réponse vide doit avoir un libellé visible, pas seulement accessible.'
+    assert dialogue_messages[1]['text'].count('?') == 1 and dialogue_text.count(
+        'Quelle étape photo doit être la plus fluide en premier ?') == 1, \
+        'J2 : le tour affiché doit contenir une seule question, sans duplication.'
+    snap('dialogue')
     ui('=0Réponse conversationnelle non envoyée')
     ui('Alt+F4')
     proc.wait(timeout=10)
@@ -195,6 +265,7 @@ try:
     for i, answer in enumerate(['Retoucher des photos', 'Photographes', 'Importer et trier', 'Développement RAW', 'PC Intel', 'Travail hors ligne', 'Vérifier le démarrage', 'Configuration retenue'], 1):
         ui('=0' + answer)
         if i == 1:
+            ui('!Décision')
             ui('Enregistrer')
             snap('saved')
             ui('Paramètres')
@@ -211,6 +282,108 @@ try:
         snap('step' + str(i))
         if i < 8:
             ui('Continuer')
+
+    time.sleep(1.6)
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        draft_row = db.execute('select data_json, validated_at from framing').fetchone()
+    assert draft_row and draft_row[1] is None, 'Les captures J2 doivent rester sur un brouillon non validé.'
+    synthesis_data = json.loads(draft_row[0])
+    previous_answer = synthesis_data['answers'][0]
+    proposal_text = "Prévoir un flux local d'import, de classement et de retouche RAW."
+    proposal_message = {
+        'role': 'assistant',
+        'text': 'Synthèse : Le besoin initial est conservé comme décision déclarée.\n'
+                'Conseil : Garder le traitement photo local pour respecter le travail hors ligne.\n'
+                'Question : Souhaites-tu réviser la formulation de la vision ?',
+        'created_at': datetime.now(timezone.utc).isoformat(),
+        'proposal': {
+            'step': 1,
+            'text': proposal_text,
+            'kind': 'proposal',
+            'previous_text': previous_answer['text'],
+            'previous_kind': previous_answer['kind']
+        }
+    }
+    save_conversation([dialogue_messages[0], proposal_message])
+    ui('Projet')
+    ui('Reprendre le dialogue')
+    proposal_view = ui('texts')
+    for expected in (
+        'Proposition · Vision et intention',
+        'Choix initial · Décision déclarée',
+        previous_answer['text'],
+        'Nouvelle formulation proposée',
+        proposal_text
+    ):
+        assert expected in proposal_view, f'J2 : carte de proposition incomplète; texte absent : {expected}'
+    proposal_buttons = ui('list')
+    assert 'Appliquer la proposition' in proposal_buttons and 'brouillon' in proposal_buttons, \
+        'J2 : une proposition applicable doit exposer son action avec son nom accessible.'
+    snap('proposal')
+    heading_bounds = text_bounds('Proposition · Vision et intention')
+    assert heading_bounds is not None, 'J2 : le titre de la carte de proposition doit être exposé.'
+    origin_x, origin_y = w.ClientToScreen(h, (0, 0))
+    left, top, width, height = heading_bounds
+    with Image.open(p / 'proposal.png') as proposal_image:
+        assert top - origin_y >= proposal_image.height * 0.15, \
+            'J2 : le titre doit rester sous l’en-tête du dialogue, pas être rogné par le défilement.'
+        visible_heading = proposal_image.crop((
+            round(left - origin_x), round(top - origin_y),
+            round(left - origin_x + width), round(top - origin_y + height)
+        )).convert('L')
+        visible_heading.save(p / 'proposal-heading-region.png')
+        assert visible_heading.getextrema()[1] > 100, \
+            'J2 : le titre existe dans l’arbre UIA mais il est absent des pixels visibles de la capture.'
+    ui('Afficher la synthèse structurée du cadrage')
+    synthesis_view = ui('texts')
+    for expected in (
+        'Cahier de cadrage',
+        'Brouillon · non validé',
+        '7/7 rubriques renseignées',
+        'Indicateur de présence uniquement',
+        'Mission du projet',
+        'Poste de retouche photo sur Arch Linux',
+        'Données techniques structurées',
+        'Démarrage UEFI',
+        'Atteindre le bureau en VM UEFI',
+        'À reprendre sans décision implicite'
+    ):
+        assert expected in synthesis_view, f'J2 : synthèse structurée incomplète; texte absent : {expected}'
+    snap('synthesis')
+    assert scroll_to_percent(35), 'J2 : le défilement intermédiaire de la synthèse doit être disponible.'
+    time.sleep(.2)
+    snap('synthesis-overview-middle')
+    assert scroll_to_percent(65), 'J2 : le défilement intermédiaire de la synthèse doit être disponible.'
+    time.sleep(.2)
+    synthesis_middle = ui('texts')
+    for expected in (
+        'Données techniques structurées',
+        'Exigences et critères',
+        'Démarrage UEFI',
+        'Atteindre le bureau en VM UEFI'
+    ):
+        assert expected in synthesis_middle, f'J2 : données structurées absentes de la synthèse; texte absent : {expected}'
+    snap('synthesis-middle')
+    assert scroll_to_percent(100), 'J2 : la fin de la synthèse longue doit être accessible sans masquer le dock.'
+    time.sleep(.2)
+    synthesis_bottom = ui('texts')
+    for expected in (
+        'Critères',
+        'Exigences et critères',
+        'Démarrage UEFI',
+        'Atteindre le bureau en VM UEFI',
+        'À reprendre sans décision implicite'
+    ):
+        assert expected in synthesis_bottom, f'J2 : fin de synthèse absente; texte absent : {expected}'
+    snap('synthesis-lower')
+    with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
+        unchanged_data, unchanged_validation = db.execute(
+            'select data_json, validated_at from framing').fetchone()
+    assert json.loads(unchanged_data)['answers'][0] == previous_answer and unchanged_validation is None, \
+        'Consulter les propositions et la synthèse ne doit ni réviser ni valider le brouillon.'
+    ui('Retour au dialogue')
+    ui('Projet')
+    ui('Édition directe')
     ui('Valider le cadrage')
     snap('validated')
     with closing(sqlite3.connect(pathlib.Path(store.name) / 'state.sqlite3')) as db:
