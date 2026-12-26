@@ -12,3 +12,10 @@ Décision : conversation avec le coordinateur et édition directe partagent le m
 8. Itération visuelle : avant/après, retours, restauration et candidate soumise à accord explicite. Aucune publication automatique.
 
 Chaque lot exige un test rouge puis vert, revue du diff, tests de régression, compilation et inspection des vues WPF concernées. Tests sur stockage jetable. Ne pas publier de secrets, données locales ou ISO. Les jalons Git ne valent pas preuve de compatibilité physique.
+## Affectation et transmission — décision produit
+
+Chaque rôle et chaque spécialiste possède sa propre affectation de modèle, sans dépendance au nom Luna ou Astra. Cadrage conversationnel par défaut : synthèse, recommandation et une question à la fois. L’édition directe reste secondaire. Les réglages de profils ne déclenchent aucune tâche.
+
+Après autorisation, le pilote reçoit une version identifiée du cadrage, ses exigences, décisions, questions ouvertes et limites. Il découpe le travail et attribue à chaque spécialiste une mission, un périmètre et des critères de réussite. Un relecteur indépendant examine toutes les productions et preuves, y compris les échecs. Il renvoie à l’auteur concerné le constat, la reproduction, une piste de correction et le test attendu. Le pilote supervise les nouvelles tentatives, borne les boucles et remonte les blocages. Aucun agent ne valide seul ses propres modifications. Les exécutions restent à implémenter au-delà du dialogue de cadrage.
+
+Les agents ne doivent jamais ouvrir une fenêtre sur le bureau actif de l’utilisateur. Compiler en configuration Recette puis exécuter tests/recette_windows.py sur son bureau Win32 isolé. En cas d’échec, interrompre la recette, sans repli sur le bureau visible.

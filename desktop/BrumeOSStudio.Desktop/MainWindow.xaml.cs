@@ -46,6 +46,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+#if BRUME_RECETTE
+        StartPrivateCapture();
+#endif
         if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\BrumeOSStudio", "TextSize", 14) is 16)
             FontSize = 16;
         SizeChanged += (_, _) =>
@@ -75,6 +78,7 @@ public partial class MainWindow : Window
 
     private void Window_Closed(object? sender, EventArgs e)
     {
+        CancelAtelierRequest();
         _api?.Dispose();
         _backend.Dispose();
     }
@@ -136,8 +140,8 @@ public partial class MainWindow : Window
             choices.Children.Add(radio);
         }
         panel.Children.Add(Row("Taille du texte", choices));
-        panel.Children.Add(SectionPageHeading("Intégrations"));
-        foreach (var label in new[] { "Fournisseurs de modèles", "Agents et orchestration", "Machines virtuelles" })
+        panel.Children.Add(BuildHermesSettings());
+        foreach (var label in new[] { "Agents et orchestration", "Machines virtuelles" })
             panel.Children.Add(Row(label, Muted("Indisponible")));
         Navigate("settings", Page(panel, 820));
     }
@@ -261,11 +265,14 @@ public partial class MainWindow : Window
             expand.Content = collapsed ? "Réduire" : "Afficher la mission";
         };
         actionPanel.Children.Add(Muted(State(project)));
-        var label = project.ValidatedAt != null ? "Consulter le cadrage" :
-            project.FramingStep == null ? "Commencer le cadrage" : "Reprendre le cadrage";
-        var start = PrimaryButton(label, async (_, _) => await OpenFramingAsync());
+        var start = PrimaryButton(!HasConversation(project.Id) ? "Démarrer le dialogue" : "Reprendre le dialogue",
+            async (_, _) => await ShowAtelierAsync());
         start.Margin = new Thickness(0,16,0,0);
         actionPanel.Children.Add(start);
+        var direct = new Button { Content = project.ValidatedAt != null ? "Consulter le cadrage" : "Édition directe",
+            Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,6,0,0) };
+        direct.Click += async (_, _) => await OpenFramingAsync();
+        actionPanel.Children.Add(direct);
         panel.Children.Add(actionPanel);
         panel.Children.Add(ScenePanel());
         return Page(panel, 1480);

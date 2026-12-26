@@ -6,7 +6,7 @@
         Loaded="Window_Loaded" Closed="Window_Closed">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="32" ResizeBorderThickness="5" GlassFrameThickness="0"
-                  CornerRadius="0" UseAeroCaptionButtons="False"/>
+                  CornerRadius="8" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <Style x:Key="CaptionButton" TargetType="Button">

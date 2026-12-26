@@ -35,6 +35,9 @@ public partial class MainWindow
         var handle = new WindowInteropHelper(this).Handle;
         int dark = 1;
         DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+        // DWMWA_WINDOW_CORNER_PREFERENCE : Windows conserve les zones de redimensionnement.
+        int rounded = 2; // DWMWCP_ROUND
+        DwmSetWindowAttribute(handle, 33, ref rounded, sizeof(int));
         GetCursorPos(out var cursor);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(MonitorFromPoint(cursor, 2), ref info)) return;
