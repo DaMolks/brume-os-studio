@@ -10,6 +10,7 @@ from src.requirements_store import RequirementsStore
 
 COLLECTION_ROUTE = re.compile(r"/api/projects/([^/]+)/requirements")
 ITEM_ROUTE = re.compile(r"/api/projects/([^/]+)/requirements/([^/]+)")
+HISTORY_ROUTE = re.compile(r"/api/projects/([^/]+)/requirements/([^/]+)/history")
 REQUIREMENT_FIELDS = frozenset(
     {"title", "category", "description", "priority", "acceptance_criteria"}
 )
@@ -22,6 +23,11 @@ def collection_project_id(path: str) -> str | None:
 
 def item_ids(path: str) -> tuple[str, str] | None:
     match = ITEM_ROUTE.fullmatch(path)
+    return (unquote(match[1]), unquote(match[2])) if match else None
+
+
+def history_ids(path: str) -> tuple[str, str] | None:
+    match = HISTORY_ROUTE.fullmatch(path)
     return (unquote(match[1]), unquote(match[2])) if match else None
 
 
@@ -41,14 +47,29 @@ class RequirementsAPI:
     def __init__(self, store: RequirementsStore):
         self.store = store
 
-    def list(self, project_id: str) -> dict:
-        return {"requirements": self.store.list_requirements(project_id)}
+    def list(
+        self,
+        project_id: str,
+        *,
+        text: str | None = None,
+        priority: str | None = None,
+    ) -> dict:
+        return {
+            "requirements": self.store.search_requirements(
+                project_id, text=text, priority=priority
+            )
+        }
 
     def get(self, project_id: str, requirement_id: str) -> dict:
         requirement = self.store.get_requirement(project_id, requirement_id)
         if requirement is None:
             raise LookupError("Exigence introuvable dans ce projet.")
         return requirement
+
+    def history(self, project_id: str, requirement_id: str) -> dict:
+        return {
+            "history": self.store.list_history(project_id, requirement_id)
+        }
 
     def create(self, project_id: str, payload: object) -> dict:
         content = _requirement_object(payload)
