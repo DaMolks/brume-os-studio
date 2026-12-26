@@ -9,6 +9,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 
 TASK_STATUSES = {"pending", "in_progress", "blocked", "completed", "failed", "cancelled"}
@@ -294,6 +295,7 @@ class PlanningStore:
         *,
         title: str = "Plan de réalisation",
         request_id: str,
+        _transaction_hook: Callable[[sqlite3.Connection, dict, bool], None] | None = None,
     ) -> dict:
         project_id = _identifier(project_id, "projet")
         request_id = _identifier(request_id, "requête idempotente")
@@ -323,7 +325,10 @@ class PlanningStore:
                     raise PlanningConflict(
                         "Cette requête idempotente désigne déjà un plan différent."
                     )
-                return self._load_plan(connection, existing["id"])
+                plan = self._load_plan(connection, existing["id"])
+                if _transaction_hook is not None:
+                    _transaction_hook(connection, plan, False)
+                return plan
 
             connection.execute(
                 """INSERT INTO planning_plans (
@@ -353,7 +358,10 @@ class PlanningStore:
                         now,
                     ),
                 )
-            return self._load_plan(connection, plan_id)
+            plan = self._load_plan(connection, plan_id)
+            if _transaction_hook is not None:
+                _transaction_hook(connection, plan, True)
+            return plan
 
     def get_plan(self, plan_id: str) -> dict | None:
         plan_id = _identifier(plan_id, "plan")
