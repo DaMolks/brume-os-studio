@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" xml:lang="fr" role="img" aria-labelledby="titre description" font-family="Segoe UI, Arial, Liberation Sans, sans-serif">
+<title id="titre">Brume OS Studio — Paramètres</title>
+<desc id="description">Choix des fournisseurs et des modèles principal et de secours pour le cadrage.</desc>
+<rect x="0" y="0" width="1920" height="1080" rx="0" fill="#101619"/>
+<defs>
+<radialGradient id="atmosphere">
+<stop offset="0%" stop-color="#255152" stop-opacity="0.14"/>
+<stop offset="50%" stop-color="#182c33" stop-opacity="0.09"/>
+<stop offset="100%" stop-color="#101619" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<ellipse cx="700" cy="458" rx="780" ry="469" fill="url(#atmosphere)"/>
+<g transform="translate(311 120) scale(0.78)" >
+<ellipse cx="50" cy="21" rx="14" ry="14" fill="#ffb68a"/>
+<path d="M4 40Q17 40 29 28Q33 24 37 25L47 34Q57 44 75 37" fill="none" stroke="#87e4c6" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M5 54Q19 54 32 46Q37 43 45 47Q57 54 73 50" fill="none" stroke="#66c8b3" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M14 67Q26 67 34 63Q39 61 45 63Q55 67 64 65" fill="none" stroke="#519d98" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="401" y="169" font-size="52" font-weight="600" fill="#eff5f4" letter-spacing="-1.6" text-anchor="start">Paramètres</text>
+<rect x="314" y="302" width="1292" height="1.5" rx="0" fill="#334045"/>
+<g transform="translate(314 252.5) scale(1.04)" >
+<path d="M6 4h12q2 0 2 2v12q0 2-2 2H6q-2 0-2-2V6q0-2 2-2 M9 9h6v6H9z M8 1v3m8-3v3M8 20v3m8-3v3M1 8h3m-3 8h3M20 8h3m-3 8h3" fill="none" stroke="#87e4c6" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="353" y="272.82" font-size="23" font-weight="600" fill="#87e4c6" letter-spacing="0" text-anchor="start">Modèles</text>
+<rect x="314" y="300" width="128" height="4" rx="2" fill="#87e4c6"/>
+<g transform="translate(541 252.5) scale(1.04)" >
+<path d="m12 2 9 4v5q0 7-9 11Q3 18 3 11V6Z M9 11l2 2 4-4" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="580" y="272.82" font-size="23" font-weight="600" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Autorisations</text>
+<g transform="translate(840 252.5) scale(1.04)" >
+<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="879" y="272.82" font-size="23" font-weight="600" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Machines virtuelles</text>
+<g transform="translate(1200 252.5) scale(1.04)" >
+<path d="M4 4h16q2 0 2 2v10q0 1.5-2 1.5H4Q2 17.5 2 16V6q0-2 2-2M12 18v3M8 21h8" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1239" y="272.82" font-size="23" font-weight="600" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Interface</text>
+<g transform="translate(1424 252.5) scale(1.04)" >
+<path d="M3 13 5 5h14l2 8v5q0 2-2 2H5q-2 0-2-2z M3 13h18 M6.5 16.5h2 M12 16.5h.2" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1463" y="272.82" font-size="23" font-weight="600" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Stockage</text>
+<g transform="translate(318 378) scale(1.17)" >
+<path d="M8 8H6a4 4 0 0 0 0 8h3m7-8h2a4 4 0 0 1 0 8h-3M8 12h8" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="373" y="388" font-size="24" font-weight="600" fill="#eff5f4" letter-spacing="-0.24" text-anchor="start">Fournisseurs</text>
+<text x="373" y="422" font-size="21" font-weight="400" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Tu peux commencer le cadrage sans fournisseur.</text>
+<rect x="1290" y="364" width="316" height="56" rx="13" fill="#1b2429" stroke="#435258" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(1545.5 380) scale(1)" >
+<path d="m9 5 7 7-7 7" fill="none" stroke="#eff5f4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1326.5" y="399.14" font-size="21" font-weight="600" fill="#eff5f4" letter-spacing="0" text-anchor="start">Gérer les fournisseurs</text>
+<rect x="314" y="473" width="1292" height="1.4" rx="0" fill="#2b373c"/>
+<text x="314" y="554" font-size="32" font-weight="600" fill="#eff5f4" letter-spacing="-0.65" text-anchor="start">Modèles par rôle</text>
+<rect x="1190" y="516" width="416" height="56" rx="11" fill="#182125" stroke="#445359" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1212" y="551" font-size="21" font-weight="600" fill="#eff5f4" letter-spacing="0" text-anchor="start">Cadrage</text>
+<g transform="translate(1566 534) scale(0.83)" >
+<path d="m5 9 7 7 7-7" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="314" y="652" font-size="24" font-weight="600" fill="#eff5f4" letter-spacing="-0.24" text-anchor="start">Modèle principal</text>
+<text x="314" y="686" font-size="21" font-weight="400" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Analyse tes réponses et propose des relances.</text>
+<rect x="1190" y="628" width="416" height="56" rx="11" fill="#182125" stroke="#445359" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1212" y="663" font-size="21" font-weight="400" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Choisir un modèle</text>
+<g transform="translate(1566 646) scale(0.83)" >
+<path d="m5 9 7 7 7-7" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<rect x="314" y="720" width="1292" height="1.3" rx="0" fill="#2b373c"/>
+<text x="314" y="778" font-size="24" font-weight="600" fill="#eff5f4" letter-spacing="-0.24" text-anchor="start">Modèle de secours</text>
+<text x="314" y="812" font-size="21" font-weight="400" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Prend le relais si le fournisseur signale un quota épuisé.</text>
+<rect x="1190" y="754" width="416" height="56" rx="11" fill="#182125" stroke="#445359" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1212" y="789" font-size="21" font-weight="400" fill="#b2c2c4" letter-spacing="0" text-anchor="start">Choisir un modèle</text>
+<g transform="translate(1566 772) scale(0.83)" >
+<path d="m5 9 7 7 7-7" fill="none" stroke="#b2c2c4" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(314.5 871.5) scale(0.88)" >
+<path d="M5 10h14q1 0 1 1v9q0 1-1 1H5q-1 0-1-1v-9q0-1 1-1M7 10V7a5 5 0 1 1 10 0v3M12 14v3" fill="none" stroke="#9caeb3" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="349" y="889" font-size="20" font-weight="400" fill="#9caeb3" letter-spacing="0" text-anchor="start">Chaque lancement d’agent reste soumis à ton accord.</text>
+<g id="navigation" aria-label="Navigation principale">
+<rect x="662" y="959" width="596" height="82" rx="24" fill="#1a2328" stroke="#354249" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(705 987.5) scale(1.04)" >
+<path d="M3 10.4 12 3l9 7.4V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" fill="none" stroke="#c1cdd1" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="743" y="1007.48" font-size="22" font-weight="400" fill="#c1cdd1" letter-spacing="0" text-anchor="start">Accueil</text>
+<g transform="translate(883 987.5) scale(1.04)" >
+<path d="M2 7.5v-2A1.5 1.5 0 0 1 3.5 4H9l2.4 2.5H20A2 2 0 0 1 22 8.5v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 10h20" fill="none" stroke="#c1cdd1" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="921" y="1007.48" font-size="22" font-weight="400" fill="#c1cdd1" letter-spacing="0" text-anchor="start">Projet</text>
+<rect x="1033" y="970" width="214" height="60" rx="15" fill="#253f3e"/>
+<rect x="1023" y="982" width="1" height="36" rx="0" fill="#3b484e"/>
+<g transform="translate(1065.51 987.5) scale(1.04)" >
+<path d="M2 6h4m5 0h11M2 18h11m5 0h4M11 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0" fill="none" stroke="#87e4c6" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="1103.51" y="1007.48" font-size="22" font-weight="600" fill="#87e4c6" letter-spacing="0" text-anchor="start">Paramètres</text>
+</g>
+</svg>

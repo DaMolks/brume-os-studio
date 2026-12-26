@@ -5,8 +5,10 @@ Ce plan donne un ordre de travail. Il ne verrouille pas de stack avant l’inspe
 ## État actuel
 
 - Fondation du dépôt et documentation initiale poussées sur `main`.
-- Prototype fonctionnel de cadrage local livré : projet Arch, exigences priorisées, critères obligatoires, stockage SQLite; 12 tests passent.
-- Refonte visuelle et équipe pixel art animée à cadrer; providers/modèles, orchestration autonome, builds Arch et pilotage des VMs ne sont pas implémentés.
+- Incrément V0 local en cours : interface sombre desktop, création/reprise de projet et cadrage guidé persistant en huit étapes; 21 tests automatisés passent sur la tranche actuelle.
+- Le navigateur local a été exercé : création de projet, avancée de l’étape, sauvegarde automatique, reprise après navigation, dock à trois destinations et absence de scène dans Paramètres; le viewport 360 px ne déborde pas horizontalement.
+- La scène de bureau est une illustration décorative sans états d’agents réels.
+- Providers/modèles connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison ISO ne sont pas implémentés; ce n’est pas encore le V0 complet.
 
 ## 0. Fondation — terminée
 
@@ -23,7 +25,7 @@ Ce plan donne un ordre de travail. Il ne verrouille pas de stack avant l’inspe
 
 ## 2. Premier parcours fonctionnel
 
-- Interface pixel art responsive avec un cadrage guidé.
+- Interface sombre desktop, sans barre supérieure ou latérale, avec un dock à trois destinations et un cadrage guidé contextuel au projet.
 - Saisie et priorisation des exigences, critères d’acceptation, distinction décisions/propositions/inconnues.
 - Persistance et vue visuelle des tâches, dépendances, preuves et blocages.
 - Configuration par rôle des providers/modèles et de la chaîne de secours, sans inventer l’état de quota.

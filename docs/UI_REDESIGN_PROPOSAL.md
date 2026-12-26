@@ -1,6 +1,6 @@
 # Cahier des charges UI — proposition de redesign
 
-**Statut : proposition issue d’une revue UX/UI GPT‑6.3‑Astra; à valider avant le prochain redesign.** Elle ne remplace pas les exigences produit déjà actées.
+**Archive : proposition antérieure, remplacée par la direction UI approuvée le 26 décembre 2026 dans `docs/UI_DIRECTION.md`.** Les recommandations ci-dessous sont historiques; en cas de contradiction, la direction approuvée et `docs/PRODUCT.md` font foi. Le pixel art, la barre latérale et les propositions de palette précédentes ne sont plus la direction actuelle.
 
 ## Décisions utilisateur intégrées
 

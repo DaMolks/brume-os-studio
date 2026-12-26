@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 import uuid
@@ -17,6 +18,9 @@ from urllib.parse import unquote, urlsplit
 PRIORITIES = {"mandatory", "wanted", "optional"}
 CPU_TARGETS = {"intel_amd"}
 BOOT_MODES = {"uefi", "bios_legacy"}
+ANSWER_KINDS = {"decision", "proposal", "hypothesis", "question"}
+STEP_COUNT = 8
+FRAMING_ROUTE = re.compile(r"/api/projects/([^/]+)/framing")
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 
 
@@ -38,8 +42,7 @@ def _choice_list(value: object, allowed: set[str], field: str) -> list[str]:
     return result
 
 
-def validate_project(payload: object) -> dict:
-    """Validate and normalize the first guided OS-project intake."""
+def _identity(payload: object) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Le projet doit être un objet valide.")
 
@@ -59,19 +62,24 @@ def validate_project(payload: object) -> dict:
     if base_distribution != "arch":
         raise ValueError("La première tranche prend en charge Arch Linux comme base.")
 
-    cpu_targets = _choice_list(payload.get("cpu_targets"), CPU_TARGETS, "la cible processeur")
-    boot_modes = _choice_list(payload.get("boot_modes"), BOOT_MODES, "le mode de démarrage")
+    return {"name": name, "mission": mission, "base_distribution": "arch"}
 
-    raw_requirements = payload.get("requirements")
-    if not isinstance(raw_requirements, list) or not raw_requirements:
-        raise ValueError("Ajoute au moins une exigence obligatoire avec son critère d’acceptation.")
+
+def _requirements(raw_requirements: object, *, draft: bool = False) -> list[dict]:
+    if not isinstance(raw_requirements, list):
+        raise ValueError("Liste d’exigences invalide.")
 
     requirements: list[dict[str, str]] = []
     for index, raw in enumerate(raw_requirements, start=1):
         if not isinstance(raw, dict):
             raise ValueError(f"L’exigence {index} est invalide.")
-        title = _text(raw.get("title"))
-        if not title:
+        title = raw.get("title")
+        acceptance = raw.get("acceptance", "")
+        if not isinstance(title, str) or not isinstance(acceptance, str):
+            raise ValueError(f"L’exigence {index} est invalide.")
+        if not draft:
+            title, acceptance = title.strip(), acceptance.strip()
+        if not draft and not title:
             raise ValueError(f"Le titre de l’exigence {index} est obligatoire.")
         if len(title) > 200:
             raise ValueError(f"Le titre de l’exigence {index} dépasse 200 caractères.")
@@ -80,8 +88,7 @@ def validate_project(payload: object) -> dict:
         if priority not in PRIORITIES:
             raise ValueError(f"Choisis une priorité valide pour l’exigence {index}.")
 
-        acceptance = _text(raw.get("acceptance"))
-        if priority == "mandatory" and not acceptance:
+        if not draft and priority == "mandatory" and not acceptance:
             raise ValueError(
                 f"Chaque exigence obligatoire doit avoir un critère d’acceptation vérifiable (exigence {index})."
             )
@@ -90,16 +97,57 @@ def validate_project(payload: object) -> dict:
 
         requirements.append({"title": title, "priority": priority, "acceptance": acceptance})
 
-    if not any(item["priority"] == "mandatory" for item in requirements):
+    if not draft and not any(item["priority"] == "mandatory" for item in requirements):
         raise ValueError("Ajoute au moins une exigence obligatoire pour définir le gate V0.")
+    return requirements
+
+
+def validate_project(payload: object) -> dict:
+    identity = _identity(payload)
+    return {
+        **identity,
+        "cpu_targets": _choice_list(payload.get("cpu_targets"), CPU_TARGETS, "la cible processeur"),
+        "boot_modes": _choice_list(payload.get("boot_modes"), BOOT_MODES, "le mode de démarrage"),
+        "requirements": _requirements(payload.get("requirements")),
+    }
+
+
+class FramingConflict(Exception):
+    """Un autre onglet a enregistré le cadrage ou celui-ci est déjà validé."""
+
+
+def _framing_data(payload: object) -> dict:
+    if not isinstance(payload, dict) or payload.get("validated_at") is not None:
+        raise ValueError("Brouillon invalide.")
+    step = payload.get("step")
+    revision = payload.get("revision")
+    validate = payload.get("validate", False)
+    if type(step) is not int or not 1 <= step <= STEP_COUNT:
+        raise ValueError("Étape de cadrage invalide.")
+    if type(revision) is not int or revision < 0 or not isinstance(validate, bool):
+        raise ValueError("Révision ou validation invalide.")
+    answers = payload.get("answers")
+    if not isinstance(answers, list) or len(answers) != STEP_COUNT:
+        raise ValueError("Le cadrage doit contenir huit étapes.")
+    for index, answer in enumerate(answers, 1):
+        if not isinstance(answer, dict) or set(answer) != {"text", "kind"}:
+            raise ValueError(f"Réponse invalide à l’étape {index}.")
+        if not isinstance(answer["kind"], str) or answer["kind"] not in ANSWER_KINDS:
+            raise ValueError(f"Nature de réponse invalide à l’étape {index}.")
+        if not isinstance(answer["text"], str) or len(answer["text"]) > 4000:
+            raise ValueError(f"Texte invalide à l’étape {index} (4 000 caractères maximum).")
+        if validate and not answer["text"].strip():
+            raise ValueError(f"Complète l’étape {index} avant de valider.")
+    if validate and step != STEP_COUNT:
+        raise ValueError("Valide le cadrage depuis la synthèse.")
+    modes = payload.get("boot_modes")
+    if validate or modes != []:
+        modes = _choice_list(modes, BOOT_MODES, "le mode de démarrage (étape 5)")
 
     return {
-        "name": name,
-        "mission": mission,
-        "base_distribution": "arch",
-        "cpu_targets": cpu_targets,
-        "boot_modes": boot_modes,
-        "requirements": requirements,
+        "answers": answers,
+        "boot_modes": modes,
+        "requirements": _requirements(payload.get("requirements"), draft=not validate),
     }
 
 
@@ -113,6 +161,7 @@ class ProjectStore:
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -139,6 +188,15 @@ class ProjectStore:
                     created_at TEXT NOT NULL
                 )"""
             )
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS framing (
+                    project_id TEXT PRIMARY KEY REFERENCES projects(id),
+                    revision INTEGER NOT NULL,
+                    step INTEGER NOT NULL,
+                    data_json TEXT NOT NULL,
+                    validated_at TEXT
+                )"""
+            )
 
     @staticmethod
     def _decode(row: sqlite3.Row) -> dict:
@@ -154,7 +212,12 @@ class ProjectStore:
         }
 
     def create_project(self, payload: object) -> dict:
-        project = validate_project(payload)
+        if isinstance(payload, dict) and payload.get("draft") is True:
+            if set(payload) != {"draft", "name", "mission"}:
+                raise ValueError("Un nouveau brouillon attend seulement un nom et une mission.")
+            project = {**_identity(payload), "cpu_targets": ["intel_amd"], "boot_modes": [], "requirements": []}
+        else:
+            project = validate_project(payload)
         project_id = uuid.uuid4().hex[:12]
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with self._session() as connection:
@@ -178,13 +241,66 @@ class ProjectStore:
 
     def list_projects(self) -> list[dict]:
         with self._session() as connection:
-            rows = connection.execute("SELECT * FROM projects ORDER BY rowid DESC").fetchall()
-        return [self._decode(row) for row in rows]
+            rows = connection.execute(
+                """SELECT p.*, f.step, f.validated_at FROM projects p
+                   LEFT JOIN framing f ON f.project_id = p.id ORDER BY p.rowid DESC"""
+            ).fetchall()
+        return [{**self._decode(row), "framing_step": row["step"], "validated_at": row["validated_at"]}
+                for row in rows]
 
     def get_project(self, project_id: str) -> dict | None:
         with self._session() as connection:
             row = connection.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
         return self._decode(row) if row else None
+
+    def get_framing(self, project_id: str) -> dict | None:
+        with self._session() as connection:
+            row = connection.execute(
+                """SELECT f.*, p.boot_modes_json, p.requirements_json FROM projects p
+                   LEFT JOIN framing f ON f.project_id = p.id WHERE p.id = ?""", (project_id,)
+            ).fetchone()
+        if not row:
+            return None
+        if row["revision"] is None:
+            # Un projet antérieur conserve ses exigences et ses cibles sans migration destructive.
+            return {
+                "revision": 0, "step": 1, "validated_at": None,
+                "answers": [{"text": "", "kind": "proposal"} for _ in range(STEP_COUNT)],
+                "boot_modes": json.loads(row["boot_modes_json"]),
+                "requirements": json.loads(row["requirements_json"]),
+            }
+        return {**json.loads(row["data_json"]), "revision": row["revision"],
+                "step": row["step"], "validated_at": row["validated_at"]}
+
+    def save_framing(self, project_id: str, payload: object) -> dict | None:
+        data = _framing_data(payload)
+        revision = payload["revision"]
+        step = payload["step"]
+        validated_at = datetime.now(timezone.utc).isoformat() if payload.get("validate") else None
+        with self._session() as connection:
+            # Vérification de version et écriture atomiques, même avec deux onglets.
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT f.revision, f.validated_at FROM projects p
+                   LEFT JOIN framing f ON f.project_id = p.id WHERE p.id = ?""", (project_id,)
+            ).fetchone()
+            if not row:
+                return None
+            if row["validated_at"] or (row["revision"] or 0) != revision:
+                raise FramingConflict("Cadrage déjà validé ou modifié ailleurs. Copie tes changements avant de recharger.")
+            connection.execute(
+                """INSERT INTO framing (project_id, revision, step, data_json, validated_at)
+                   VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET
+                   revision=excluded.revision, step=excluded.step, data_json=excluded.data_json,
+                   validated_at=excluded.validated_at""",
+                (project_id, revision + 1, step, json.dumps(data), validated_at),
+            )
+            if validated_at:
+                connection.execute(
+                    "UPDATE projects SET boot_modes_json = ?, requirements_json = ? WHERE id = ?",
+                    (json.dumps(data["boot_modes"]), json.dumps(data["requirements"]), project_id),
+                )
+        return {**data, "revision": revision + 1, "step": step, "validated_at": validated_at}
 
 
 class BrumeRequestHandler(BaseHTTPRequestHandler):
@@ -213,8 +329,11 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"projects": self.store.list_projects()})
             return
         if path.startswith("/api/projects/"):
-            project_id = unquote(path.removeprefix("/api/projects/"))
-            project = self.store.get_project(project_id)
+            match = FRAMING_ROUTE.fullmatch(path)
+            if match:
+                project = self.store.get_framing(unquote(match[1]))
+            else:
+                project = self.store.get_project(unquote(path.removeprefix("/api/projects/")))
             if project is None:
                 self._send_json(404, {"error": "Projet introuvable."})
             else:
@@ -226,19 +345,38 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path != "/api/projects":
             self._send_json(404, {"error": "Route introuvable."})
             return
+        self._write_json()
+
+    def do_PUT(self) -> None:
+        match = FRAMING_ROUTE.fullmatch(urlsplit(self.path).path)
+        if not match:
+            self._send_json(404, {"error": "Route introuvable."})
+            return
+        self._write_json(unquote(match[1]))
+
+    def _write_json(self, project_id: str | None = None) -> None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > 128_000:
+            if length <= 0 or length > (512_000 if project_id else 128_000):
                 raise ValueError("La requête est vide ou trop volumineuse.")
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            project = self.store.create_project(payload)
+            if project_id is None:
+                result = self.store.create_project(payload)
+            else:
+                result = self.store.save_framing(project_id, payload)
+        except FramingConflict as error:
+            self._send_json(409, {"error": str(error)})
+            return
         except (UnicodeDecodeError, json.JSONDecodeError):
             self._send_json(400, {"error": "Le JSON envoyé est invalide."})
             return
         except ValueError as error:
             self._send_json(400, {"error": str(error)})
             return
-        self._send_json(201, project)
+        if result is None:
+            self._send_json(404, {"error": "Projet introuvable."})
+        else:
+            self._send_json(200 if project_id else 201, result)
 
     def _serve_static(self, url_path: str) -> None:
         relative = unquote(url_path).lstrip("/") or "index.html"
