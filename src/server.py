@@ -14,6 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from src.requirements_api import RequirementsAPI, collection_project_id, item_ids
+from src.requirements_store import RequirementConflict, RequirementsStore
+
 
 PRIORITIES = {"mandatory", "wanted", "optional"}
 CPU_TARGETS = {"intel_amd"}
@@ -310,6 +313,10 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
     def store(self) -> ProjectStore:
         return self.server.store  # type: ignore[attr-defined]
 
+    @property
+    def requirements_api(self) -> RequirementsAPI:
+        return self.server.requirements_api  # type: ignore[attr-defined]
+
     def _send_json(self, status: int, payload: object) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -328,6 +335,18 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/projects":
             self._send_json(200, {"projects": self.store.list_projects()})
             return
+        requirement_ids = item_ids(path)
+        if requirement_ids:
+            self._send_requirements_result(
+                lambda: self.requirements_api.get(*requirement_ids)
+            )
+            return
+        project_id = collection_project_id(path)
+        if project_id:
+            self._send_requirements_result(
+                lambda: self.requirements_api.list(project_id)
+            )
+            return
         if path.startswith("/api/projects/"):
             match = FRAMING_ROUTE.fullmatch(path)
             if match:
@@ -342,17 +361,102 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
         self._serve_static(path)
 
     def do_POST(self) -> None:
-        if urlsplit(self.path).path != "/api/projects":
+        path = urlsplit(self.path).path
+        project_id = collection_project_id(path)
+        if project_id:
+            self._write_requirements_json(project_id)
+            return
+        if path != "/api/projects":
             self._send_json(404, {"error": "Route introuvable."})
             return
         self._write_json()
 
     def do_PUT(self) -> None:
-        match = FRAMING_ROUTE.fullmatch(urlsplit(self.path).path)
+        path = urlsplit(self.path).path
+        requirement_ids = item_ids(path)
+        if requirement_ids:
+            self._write_requirements_json(*requirement_ids)
+            return
+        match = FRAMING_ROUTE.fullmatch(path)
         if not match:
             self._send_json(404, {"error": "Route introuvable."})
             return
         self._write_json(unquote(match[1]))
+
+    def _send_requirements_result(self, operation, success_status: int = 200) -> None:
+        try:
+            result = operation()
+        except RequirementConflict as error:
+            self._send_json(409, {"error": str(error)})
+        except LookupError as error:
+            self._send_json(404, {"error": str(error)})
+        except ValueError as error:
+            self._send_json(400, {"error": str(error)})
+        else:
+            self._send_json(success_status, result)
+
+    def _requirements_write_headers_are_valid(self) -> bool:
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            try:
+                origin_url = urlsplit(origin)
+                request_host = urlsplit(f"//{self.headers.get('Host', '')}")
+                origin_is_local = (
+                    origin_url.scheme == "http"
+                    and origin_url.username is None
+                    and origin_url.password is None
+                    and origin_url.hostname in {"localhost", "127.0.0.1", "::1"}
+                    and origin_url.port == self.server.server_port
+                    and not origin_url.path
+                    and not origin_url.query
+                    and not origin_url.fragment
+                    and request_host.username is None
+                    and request_host.password is None
+                    and request_host.hostname == origin_url.hostname
+                    and request_host.port == self.server.server_port
+                    and not request_host.path
+                    and not request_host.query
+                    and not request_host.fragment
+                )
+            except ValueError:
+                origin_is_local = False
+            if not origin_is_local:
+                self._send_json(403, {"error": "Origine de requête interdite."})
+                return False
+
+        media_type = self.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+        if media_type != "application/json":
+            self._send_json(415, {"error": "Le Content-Type doit être application/json."})
+            return False
+        return True
+
+    def _write_requirements_json(
+        self, project_id: str, requirement_id: str | None = None
+    ) -> None:
+        if not self._requirements_write_headers_are_valid():
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 128_000:
+                raise ValueError("La requête est vide ou trop volumineuse.")
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json(400, {"error": "Le JSON envoyé est invalide."})
+            return
+        except ValueError as error:
+            self._send_json(400, {"error": str(error)})
+            return
+
+        if requirement_id is None:
+            self._send_requirements_result(
+                lambda: self.requirements_api.create(project_id, payload), 201
+            )
+        else:
+            self._send_requirements_result(
+                lambda: self.requirements_api.update(
+                    project_id, requirement_id, payload
+                )
+            )
 
     def _write_json(self, project_id: str | None = None) -> None:
         try:
@@ -414,6 +518,9 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, database_path: str 
         database_path = data_dir / "state.sqlite3"
     server = ThreadingHTTPServer((host, port), BrumeRequestHandler)
     server.store = ProjectStore(database_path)  # type: ignore[attr-defined]
+    server.requirements_api = RequirementsAPI(  # type: ignore[attr-defined]
+        RequirementsStore(database_path)
+    )
     return server
 
 

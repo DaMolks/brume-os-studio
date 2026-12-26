@@ -116,7 +116,7 @@ class RequirementsStore:
     """Project-scoped SQLite repository for requirements and their history.
 
     ``database_path`` must point to a database initialized by ``ProjectStore``.
-    Method results are plain dictionaries for a future local API adapter. The
+    Method results are plain dictionaries for the local API adapter. The
     requirement's integer ``revision`` is optimistic-concurrency state; callers
     pass it back as ``expected_revision`` on updates and soft deletion.
     """
