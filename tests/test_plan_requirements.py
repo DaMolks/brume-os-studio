@@ -214,6 +214,122 @@ class PlanRequirementsServiceTests(unittest.TestCase):
             ],
         )
 
+    def test_requirement_summary_filters_status_and_survives_revision_and_restart(self):
+        requirement_a = self.requirements_store.create_requirement(
+            self.project["id"], requirement("Session graphique")
+        )
+        requirement_b = self.requirements_store.create_requirement(
+            self.project["id"], requirement("Clavier opérationnel")
+        )
+        plan = self.service.create_plan(
+            self.project["id"],
+            [
+                {
+                    "id": "blocked",
+                    "title": "Fournir la donnée manquante",
+                    "requirement_ids": [requirement_a["id"]],
+                },
+                {
+                    "id": "dependent",
+                    "title": "Vérifier la session",
+                    "requirement_ids": [requirement_a["id"]],
+                    "dependencies": ["blocked"],
+                },
+                {
+                    "id": "keyboard",
+                    "title": "Vérifier le clavier",
+                    "requirement_ids": [requirement_b["id"]],
+                },
+            ],
+            request_id="summary-plan-v1",
+        )
+        self.planning_store.set_task_state(
+            plan["id"],
+            "blocked",
+            "blocked",
+            blocker="Donnée de recette à fournir",
+            event_id="summary-blocked-v1",
+        )
+        revised = self.requirements_store.update_requirement(
+            self.project["id"],
+            requirement_a["id"],
+            requirement("Session graphique révisée"),
+            expected_revision=requirement_a["revision"],
+            change_note="Le critère utilisateur a changé.",
+        )
+
+        reopened_planning = PlanningStore(self.planning_database_path)
+        reopened_requirements = RequirementsStore(self.requirements_database_path)
+        reopened_service = PlanRequirementsService(
+            reopened_planning, reopened_requirements
+        )
+        summary = reopened_service.list_requirement_summaries(
+            plan["id"], requirement_id=requirement_a["id"], status="pending"
+        )
+
+        self.assertEqual(len(summary), 1)
+        self.assertEqual(summary[0]["requirement_title"], "Session graphique révisée")
+        self.assertEqual(summary[0]["linked_revision"], requirement_a["revision"])
+        self.assertEqual(summary[0]["current_revision"], revised["revision"])
+        self.assertEqual(summary[0]["revision_status"], "stale")
+        self.assertEqual(
+            summary[0]["reasons"][0]["message"], "Le critère utilisateur a changé."
+        )
+        self.assertEqual(
+            summary[0]["status_counts"],
+            {
+                "pending": 1,
+                "in_progress": 0,
+                "blocked": 1,
+                "completed": 0,
+                "failed": 0,
+                "cancelled": 0,
+            },
+        )
+        self.assertEqual([task["task_id"] for task in summary[0]["tasks"]], ["dependent"])
+        self.assertEqual(
+            summary[0]["tasks"][0]["remaining_dependencies"],
+            [
+                {
+                    "task_id": "blocked",
+                    "task_title": "Fournir la donnée manquante",
+                    "status": "blocked",
+                }
+            ],
+        )
+        self.assertEqual(
+            summary[0]["remaining_dependencies"][0]["dependency_id"], "blocked"
+        )
+        self.assertIn("complete_dependencies", summary[0]["tasks"][0]["user_actions"])
+        self.assertIn("review_requirement_revision", summary[0]["user_actions"])
+
+        blocked_summary = reopened_service.list_requirement_summaries(
+            plan["id"], requirement_id=requirement_a["id"], status="blocked"
+        )
+        self.assertEqual([task["task_id"] for task in blocked_summary[0]["tasks"]], ["blocked"])
+        self.assertEqual(
+            blocked_summary[0]["tasks"][0]["blocker"], "Donnée de recette à fournir"
+        )
+        self.assertEqual(
+            blocked_summary[0]["tasks"][0]["reasons"],
+            [{"type": "blocker", "message": "Donnée de recette à fournir"}],
+        )
+        self.assertEqual(
+            blocked_summary[0]["blockers"],
+            [
+                {
+                    "task_id": "blocked",
+                    "task_title": "Fournir la donnée manquante",
+                    "reason": "Donnée de recette à fournir",
+                }
+            ],
+        )
+        self.assertIn("resolve_blocker", blocked_summary[0]["tasks"][0]["user_actions"])
+        self.assertEqual(
+            [task["status"] for task in reopened_planning.list_tasks(plan["id"])],
+            ["blocked", "pending", "pending"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
