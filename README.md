@@ -21,21 +21,23 @@ Le premier parcours vise la création d’un OS de bureau basé sur Arch. Le har
 
 ## État
 
-Dépôt privé créé. Le premier incrément V0 est en développement : interface locale desktop sombre, création et reprise de projets, cadrage persistant en huit étapes. Les 21 tests automatisés actuels passent. Les providers connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison ne sont pas encore implémentés; ce n’est pas encore le V0 complet.
-
+Le premier incrément du logiciel Windows natif est en développement : shell WPF (.NET 10), création/reprise de projets et cadrage persistant en huit étapes, avec API Python locale interne et SQLite sous `%LOCALAPPDATA%`. Le dock natif contient uniquement Accueil, Projet et Paramètres; aucun navigateur ni WebView2 n’est utilisé. L’illustration actuelle dans Projet est un placeholder 2D décoratif; la scène 3D finalisée reste à faire. Les providers connectés, workers, orchestration, VMs, builds Arch, essais graphiques et livraison restent à implémenter : ce n’est pas encore le V0 complet.
 
 ## Démarrage local de la tranche actuelle
 
-Depuis le dossier du dépôt :
+Prérequis : .NET 10 SDK et Python 3 accessibles dans le `PATH`. Depuis le dossier du dépôt :
 
 ```bash
-python -m src.server
+dotnet run --project desktop/BrumeOSStudio.Desktop/BrumeOSStudio.Desktop.csproj
 ```
 
-Puis ouvrir `http://127.0.0.1:8765`. Les données sont sauvegardées dans `BrumeOSStudio/state.sqlite3` sous `%LOCALAPPDATA%`, hors du dépôt. Pour exécuter les tests :
+L’application ouvre une fenêtre WPF et démarre son backend Python local sur `127.0.0.1:8765` s’il n’est pas déjà actif. Les données restent sous `%LOCALAPPDATA%`, hors du dépôt. L’ancienne page HTML est conservée comme prototype historique; elle n’est pas l’interface du produit desktop.
+
+Pour exécuter les tests Python et construire l’application native :
 
 ```bash
 python -m unittest discover -s tests -v
+dotnet build desktop/BrumeOSStudio.Desktop/BrumeOSStudio.Desktop.csproj -v:minimal
 ```
 
 ## Documents

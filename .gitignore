@@ -17,6 +17,8 @@ dist/
 coverage/
 
 # Local state and build outputs
+bin/
+obj/
 *.sqlite
 *.sqlite3
 *.db

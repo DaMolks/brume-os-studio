@@ -38,6 +38,7 @@ Ces points décrivent le périmètre visé, pas une preuve de compatibilité sur
 
 ### Interface
 
+- Logiciel Windows natif WPF (.NET 10), sans navigateur ni WebView2; le backend Python local reste interne à l’application.
 - Thème sombre obligatoire; interface desktop moderne, flat, sobre et lisible. Pas de barre applicative conventionnelle en haut ou sur le côté.
 - Dock inférieur limité à Accueil, Projet et Paramètres. Le cadrage s’ouvre depuis le projet actif, pas depuis le dock.
 - Scène de bureau 3D centrale et décorative uniquement dans les écrans d’un projet, dont le cadrage : coordination, bureaux des agents, serveur/VM et pause.

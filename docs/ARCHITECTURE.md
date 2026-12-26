@@ -12,9 +12,9 @@
 
 ## Première tranche technique (provisoire)
 
-Le premier incrément V0 utilise HTML/CSS/JavaScript sans dépendance de build, servi par un petit serveur Python standard; projets et brouillons de cadrage sont stockés dans SQLite hors du dépôt. L’interface est desktop-first et reprend la direction sombre validée. Cette coque locale permet de prouver création/reprise et cadrage multi-étapes sur Windows sans ajouter de dépendances. Elle ne verrouille ni l’orchestrateur, ni les adaptateurs VM, ni l’empaquetage natif final.
+L’interface produit est maintenant une application Windows native WPF ciblant .NET 10; elle n’ouvre ni navigateur ni WebView2. Elle réutilise le backend Python standard-library comme service local interne sur `127.0.0.1:8765`, avec projets et brouillons stockés dans SQLite sous `%LOCALAPPDATA%`. L’ancienne UI HTML/CSS/JavaScript est conservée comme prototype historique, pas comme interface de l’application. Cette séparation permet d’avancer dans une vraie fenêtre native sans jeter le vertical slice de persistance déjà testé. L’architecture d’orchestration, les adaptateurs VM et l’empaquetage final restent ouverts.
 
-Alternatives différées : une stack web avec dépendances de build (plus structurée pour une grande interface, mais plus coûteuse à installer maintenant) et un moteur d’orchestration externe (à comparer après l’inventaire réel Hermes/VM).
+Alternatives différées : remplacement ultérieur du backend Python si les besoins de l’orchestration le justifient et comparaison des mécanismes de VM après inspection de l’installation Hermes. La couche HTTP est un contrat local entre WPF et le backend, pas une page web à ouvrir.
 
 ### API et persistance du premier vertical slice
 
