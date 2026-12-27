@@ -116,6 +116,52 @@ try:
             raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
         time.sleep(0.35)
         return result.stdout.strip()
+
+    def scroll_to_first_profile_lower_fields():
+        script = f"""
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$root=[Windows.Automation.AutomationElement]::FromHandle([intptr]{int(h)})
+$items=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+foreach($item in $items) {{
+ try {{
+  $scroll=$item.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+  if($scroll.Current.VerticallyScrollable) {{
+   $scroll.SetScrollPercent($scroll.Current.HorizontalScrollPercent,20.0)
+   exit 0
+  }}
+ }} catch {{}}
+}}
+throw 'ScrollViewer inaccessible par UI Automation.'
+"""
+        result = subprocess.run(['powershell', '-NoProfile', '-Command', script],
+            check=False, startupinfo=isolated, creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True, text=True, encoding='cp850', errors='replace')
+        if result.returncode != 0:
+            print(result.stdout, result.stderr, flush=True)
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+        time.sleep(0.35)
+
+    def assert_visible_profile_fields(labels):
+        quoted_labels = ','.join("'" + label.replace("'", "''") + "'" for label in labels)
+        script = f"""
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$root=[Windows.Automation.AutomationElement]::FromHandle([intptr]{int(h)})
+$items=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+$labels=@({quoted_labels})
+foreach($name in $labels) {{
+ $edit=$items | Where-Object {{ $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' }} | Select-Object -First 1
+ $label=$items | Where-Object {{ $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' }} | Select-Object -First 1
+ if(!$edit -or !$label) {{ throw "Champ ou libellé absent : $name" }}
+ if($edit.Current.IsOffscreen -or $label.Current.IsOffscreen) {{ throw "Champ non visible dans l’état capturé : $name" }}
+}}
+"""
+        result = subprocess.run(['powershell', '-NoProfile', '-Command', script],
+            check=False, startupinfo=isolated, creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True, text=True, encoding='cp850', errors='replace')
+        if result.returncode != 0:
+            print(result.stdout, result.stderr, flush=True)
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+
     def text_bounds(name):
         safe_name = name.replace("'", "''")
         command = (
@@ -270,6 +316,49 @@ try:
             snap('saved')
             ui('Paramètres')
             snap('settings')
+            settings_path = pathlib.Path(store.name) / 'hermes-agent-profiles.json'
+            ui('=0j4-primary')
+            ui('!Effort de raisonnement Élevé · Cadrage')
+            ui('=164000')
+            ui('=20')
+            ui('=3j4-fallback-a\nj4-fallback-b')
+            ui('Enregistrer')
+            assert not settings_path.exists(), 'J4 : un délai invalide ne doit pas être persisté.'
+            assert '3600' in ui('texts'), 'J4 : le délai invalide doit recevoir une erreur visible.'
+            ui('=290')
+            ui('Enregistrer')
+            assert 'Réglages Hermes enregistrés' in ui('texts'), 'J4 : la confirmation de sauvegarde doit être visible.'
+            saved_profiles = json.loads(settings_path.read_text(encoding='utf-8'))
+            guide_profile = next(profile for profile in saved_profiles if profile['Id'] == 'guide')
+            assert guide_profile['Model'] == 'j4-primary' and guide_profile['ReasoningEffort'] == 'high'
+            assert guide_profile['ContextLimitTokens'] == 64000 and guide_profile['TimeoutSeconds'] == 90
+            assert guide_profile['FallbackModels'] == ['j4-fallback-a', 'j4-fallback-b']
+            print('J4.015–018 profils Hermes sauvegardés sur stockage jetable.')
+            scroll_to_first_profile_lower_fields()
+            assert_visible_profile_fields([
+                'Limite de contexte (tokens; vide = non définie)',
+                'Délai de réponse (secondes, 1–3600)',
+                'Modèles de secours · un par ligne'
+            ])
+            snap('settings-cadrage-lower')
+            ui('CloseX')
+            proc.wait(timeout=10)
+            proc, h = launch_client()
+            ui('Paramètres')
+            assert ui('value:0') == 'j4-primary', 'J4 : le modèle doit être relu après redémarrage.'
+            assert ui('value:1') == '64000', 'J4 : la limite de contexte doit être relue après redémarrage.'
+            assert ui('value:2') == '90', 'J4 : le délai doit être relu après redémarrage.'
+            assert ui('value:3').splitlines() == ['j4-fallback-a', 'j4-fallback-b'], \
+                'J4 : la chaîne de secours doit être relue après redémarrage.'
+            snap('settings-reloaded')
+            scroll_to_first_profile_lower_fields()
+            assert_visible_profile_fields([
+                'Limite de contexte (tokens; vide = non définie)',
+                'Délai de réponse (secondes, 1–3600)',
+                'Modèles de secours · un par ligne'
+            ])
+            snap('settings-reloaded-cadrage-lower')
+            print('J4.015–018 profils Hermes relus depuis le même stockage jetable.')
             ui('Accueil')
             snap('list')
             ui('Ouvrir Aube OS')

@@ -19,7 +19,7 @@ class AtelierHybridTests(unittest.TestCase):
     def test_model_setting_is_local_and_does_not_store_credentials(self):
         source = (DESKTOP / "MainWindow.HermesSettings.cs").read_text(encoding="utf-8")
         shell = (DESKTOP / "MainWindow.xaml.cs").read_text(encoding="utf-8")
-        self.assertIn("Modèle Hermes", source)
+        self.assertIn("Modèle principal ·", source)
         self.assertIn("HermesModel", source)
         self.assertIn("BuildHermesSettings()", shell)
         self.assertNotIn("ApiKey", source)
