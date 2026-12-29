@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from src.database_migrations import DatabaseMigrator
+from src.project_export import ProjectExportError, export_project
 from src.requirements_api import (
     RequirementsAPI,
     collection_project_id,
@@ -1001,7 +1002,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Démarrer le service local, ou restaurer une sauvegarde avec "
-            "python -m src.server restore --database state.sqlite3 --backup chemin.backup."
+            "python -m src.server restore --database state.sqlite3 --backup chemin.backup, "
+            "ou exporter un projet avec python -m src.server export --database state.sqlite3 "
+            "--project-id ID --output projet.zip."
         )
     )
     commands = parser.add_subparsers(dest="command")
@@ -1017,7 +1020,34 @@ def main() -> None:
     restore_parser.add_argument(
         "--backup", required=True, help="Fichier .backup local à restaurer."
     )
+    export_parser = commands.add_parser(
+        "export",
+        help="Exporter l’état complet d’un seul projet dans une archive locale.",
+        description=(
+            "L’archive contient l’état SQLite rattaché au projet et sa conversation locale. "
+            "La base active et le fichier de conversation source restent inchangés."
+        ),
+    )
+    export_parser.add_argument("--database", required=True, help="Fichier SQLite source.")
+    export_parser.add_argument("--project-id", required=True, help="Identifiant du projet à exporter.")
+    export_parser.add_argument("--output", required=True, help="Archive ZIP de destination.")
+    export_parser.add_argument(
+        "--data-directory",
+        help="Dossier de données local ; par défaut BRUME_OS_DATA_DIR ou le dossier BrumeOSStudio.",
+    )
     arguments = parser.parse_args()
+    if arguments.command == "export":
+        try:
+            export_project(
+                arguments.database,
+                arguments.project_id,
+                arguments.output,
+                data_directory=arguments.data_directory,
+            )
+        except ProjectExportError as error:
+            parser.exit(2, f"Export refusé : {error}\n")
+        print("Exportation réussie.")
+        return
     if arguments.command == "restore":
         try:
             restore_database(arguments.database, arguments.backup)
