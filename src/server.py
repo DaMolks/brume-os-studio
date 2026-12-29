@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import mimetypes
 import os
 import re
 import sqlite3
+import tempfile
 import threading
-from contextlib import contextmanager
 import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -36,6 +39,10 @@ WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 
 class SQLiteBackupError(RuntimeError):
     """Une sauvegarde préalable a échoué; l’écriture doit rester bloquée."""
+
+
+class SQLiteRestoreError(RuntimeError):
+    """Une restauration locale a été refusée ou interrompue sans remplacer la base."""
 
 
 class SQLiteBackupManager:
@@ -119,6 +126,223 @@ class SQLiteBackupManager:
                 stale_backup.unlink()
             except OSError:
                 continue
+
+
+class _DatabaseUseLock:
+    def __init__(self, database_path: str | Path):
+        database_path = Path(database_path)
+        self.lock_path = database_path.with_name(f".{database_path.name}.brume-use.lock")
+        self._handle = None
+
+    def acquire(self) -> None:
+        if self.lock_path.is_symlink():
+            raise SQLiteRestoreError("Le fichier de verrouillage de la base est un lien interdit.")
+        try:
+            self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+            self._handle = self.lock_path.open("a+b")
+            self._handle.seek(0, os.SEEK_END)
+            if self._handle.tell() == 0:
+                self._handle.write(b"\0")
+                self._handle.flush()
+            self._handle.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(self._handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (ImportError, OSError) as error:
+            if self._handle is not None:
+                self._handle.close()
+            self._handle = None
+            raise SQLiteRestoreError(
+                "La base est en cours d’utilisation ou son verrouillage est inaccessible."
+            ) from error
+
+    def release(self) -> None:
+        if self._handle is None:
+            return
+        handle, self._handle = self._handle, None
+        try:
+            handle.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            handle.close()
+
+
+def _restore_paths(database_path: str | Path, backup_path: str | Path) -> tuple[Path, Path]:
+    requested_database = Path(database_path)
+    requested_backup = Path(backup_path)
+    if ".." in requested_database.parts or ".." in requested_backup.parts:
+        raise SQLiteRestoreError("Les chemins contenant '..' sont refusés.")
+    if requested_database.is_symlink() or requested_backup.is_symlink():
+        raise SQLiteRestoreError("Les liens symboliques sont refusés pour une restauration.")
+    try:
+        database = requested_database.resolve(strict=True)
+        backup = requested_backup.resolve(strict=True)
+    except OSError as error:
+        raise SQLiteRestoreError("La base ou la sauvegarde demandée est introuvable.") from error
+    if not database.is_file() or database.stat().st_size == 0:
+        raise SQLiteRestoreError("La base cible doit être un fichier SQLite existant et non vide.")
+    if backup == database or not backup.is_file() or backup.stat().st_size == 0:
+        raise SQLiteRestoreError("La sauvegarde doit être un fichier distinct et non vide.")
+
+    backup_directory = database.parent / f"{database.name}.backups"
+    if backup_directory.is_symlink() or not backup_directory.is_dir():
+        raise SQLiteRestoreError("Le dossier local des sauvegardes est absent ou non sûr.")
+    try:
+        if backup.parent != backup_directory.resolve(strict=True):
+            raise SQLiteRestoreError("La sauvegarde doit provenir du dossier local de cette base.")
+    except OSError as error:
+        raise SQLiteRestoreError("Le dossier local des sauvegardes est inaccessible.") from error
+    expected_name = re.compile(
+        rf"{re.escape(database.name)}\.\d{{8}}T\d{{6}}\.\d{{6}}Z\.[0-9a-f]{{32}}\.backup"
+    )
+    if expected_name.fullmatch(backup.name) is None:
+        raise SQLiteRestoreError("Le nom de sauvegarde ne correspond pas au format local reconnu.")
+    return database, backup
+
+
+def _validate_restore_database(path: Path, label: str) -> None:
+    connection = None
+    try:
+        connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=0)
+        integrity = connection.execute("PRAGMA integrity_check").fetchall()
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        if integrity != [("ok",)] or "projects" not in tables:
+            raise SQLiteRestoreError(f"La {label} SQLite est corrompue ou incompatible.")
+    except SQLiteRestoreError:
+        raise
+    except sqlite3.DatabaseError as error:
+        raise SQLiteRestoreError(f"La {label} SQLite est corrompue ou illisible.") from error
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def _copy_sqlite_database(source_path: Path, destination_path: Path) -> None:
+    source = None
+    destination = None
+    try:
+        source = sqlite3.connect(source_path, timeout=0)
+        destination = sqlite3.connect(destination_path, timeout=0)
+        source.backup(destination, sleep=0.01)
+        destination.commit()
+    finally:
+        for connection in (destination, source):
+            if connection is not None:
+                connection.close()
+
+
+def _install_with_sqlite_backup(source_path: Path, destination_path: Path) -> None:
+    source = None
+    destination = None
+    try:
+        source = sqlite3.connect(source_path, timeout=0)
+        destination = sqlite3.connect(destination_path, timeout=0)
+        source.backup(destination, sleep=0.01)
+        destination.commit()
+    except sqlite3.DatabaseError as error:
+        if destination is not None and destination.in_transaction:
+            destination.rollback()
+        raise SQLiteRestoreError("La base est en cours d’utilisation; restauration annulée.") from error
+    finally:
+        for connection in (destination, source):
+            if connection is not None:
+                connection.close()
+    _validate_restore_database(destination_path, "base restaurée")
+
+
+def _assert_database_available(database_path: Path) -> None:
+    connection = None
+    try:
+        connection = sqlite3.connect(database_path, timeout=0)
+        connection.execute("BEGIN EXCLUSIVE")
+        connection.rollback()
+    except sqlite3.OperationalError as error:
+        raise SQLiteRestoreError("La base est en cours d’utilisation ou verrouillée.") from error
+    except sqlite3.DatabaseError as error:
+        raise SQLiteRestoreError("La base SQLite cible est illisible.") from error
+    finally:
+        if connection is not None:
+            if connection.in_transaction:
+                connection.rollback()
+            connection.close()
+
+
+def restore_database(
+    database_path: str | Path,
+    backup_path: str | Path,
+    *,
+    before_install: Callable[[Path, Path], None] | None = None,
+) -> Path:
+    """Restaure une sauvegarde locale reconnue et conserve l’état précédent."""
+    database, backup = _restore_paths(database_path, backup_path)
+    _validate_restore_database(backup, "sauvegarde")
+    use_lock = _DatabaseUseLock(database)
+    use_lock.acquire()
+    recovery_temporary = None
+    restore_temporary = None
+    try:
+        _assert_database_available(database)
+        backup_directory = database.parent / f"{database.name}.backups"
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        recovery_path = backup_directory / f"{database.name}.{timestamp}.{uuid.uuid4().hex}.backup"
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{database.name}.recovery-", suffix=".tmp", dir=backup_directory
+        )
+        os.close(descriptor)
+        recovery_temporary = Path(temporary_name)
+        _copy_sqlite_database(database, recovery_temporary)
+        _validate_restore_database(recovery_temporary, "copie de secours")
+        os.replace(recovery_temporary, recovery_path)
+        recovery_temporary = None
+
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{database.name}.restore-", suffix=".tmp", dir=database.parent
+        )
+        os.close(descriptor)
+        restore_temporary = Path(temporary_name)
+        _copy_sqlite_database(backup, restore_temporary)
+        _validate_restore_database(restore_temporary, "copie restaurée")
+        if before_install is not None:
+            before_install(restore_temporary, recovery_path)
+        try:
+            os.replace(restore_temporary, database)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            _install_with_sqlite_backup(restore_temporary, database)
+        restore_temporary = None
+        return recovery_path
+    except SQLiteRestoreError:
+        raise
+    except Exception as error:
+        raise SQLiteRestoreError(
+            "Restauration interrompue ; la base d’origine est conservée."
+        ) from error
+    finally:
+        for temporary_path in (restore_temporary, recovery_temporary):
+            if temporary_path is not None:
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        use_lock.release()
 
 
 def _text(value: object) -> str:
@@ -744,12 +968,64 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, database_path: str 
             local_app_data = os.environ.get("LOCALAPPDATA")
             data_dir = Path(local_app_data) / "BrumeOSStudio" if local_app_data else Path.home() / ".brume-os-studio"
         database_path = data_dir / "state.sqlite3"
-    server = ThreadingHTTPServer((host, port), BrumeRequestHandler)
-    server.store, server.requirements_api = _create_stores(database_path)  # type: ignore[attr-defined]
-    return server
+    database_path = Path(database_path)
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    use_lock = _DatabaseUseLock(database_path)
+    use_lock.acquire()
+    server = None
+    try:
+        server = _BrumeHTTPServer((host, port), BrumeRequestHandler, use_lock)
+        server.store, server.requirements_api = _create_stores(database_path)  # type: ignore[attr-defined]
+        return server
+    except Exception:
+        if server is not None:
+            server.server_close()
+        else:
+            use_lock.release()
+        raise
+
+
+class _BrumeHTTPServer(ThreadingHTTPServer):
+    def __init__(self, address, handler, use_lock: _DatabaseUseLock):
+        self._use_lock = use_lock
+        super().__init__(address, handler)
+
+    def server_close(self) -> None:
+        try:
+            super().server_close()
+        finally:
+            self._use_lock.release()
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Démarrer le service local, ou restaurer une sauvegarde avec "
+            "python -m src.server restore --database state.sqlite3 --backup chemin.backup."
+        )
+    )
+    commands = parser.add_subparsers(dest="command")
+    restore_parser = commands.add_parser(
+        "restore",
+        help="Restaurer une sauvegarde locale après fermeture de Brume OS Studio.",
+        description=(
+            "La sauvegarde doit se trouver dans le dossier .backups associé à la base. "
+            "La base active est refusée; son état courant est conservé comme sauvegarde de secours."
+        ),
+    )
+    restore_parser.add_argument("--database", required=True, help="Fichier SQLite cible existant.")
+    restore_parser.add_argument(
+        "--backup", required=True, help="Fichier .backup local à restaurer."
+    )
+    arguments = parser.parse_args()
+    if arguments.command == "restore":
+        try:
+            restore_database(arguments.database, arguments.backup)
+        except SQLiteRestoreError as error:
+            parser.exit(2, f"Restauration refusée : {error}\n")
+        print("Restauration réussie. Copie de secours conservée.")
+        return
+
     port = int(os.environ.get("BRUME_OS_PORT", "8765"))
     server = create_server(port=port)
     print(f"Brume OS Studio disponible sur http://127.0.0.1:{port}")
