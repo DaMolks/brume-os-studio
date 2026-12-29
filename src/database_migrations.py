@@ -136,9 +136,14 @@ class DatabaseMigrator:
                     raise
 
                 integrity = connection.execute("PRAGMA integrity_check").fetchone()
-                if integrity is None or integrity[0] != "ok":
+                version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                if (
+                    integrity is None
+                    or integrity[0] != "ok"
+                    or version != _CURRENT_SCHEMA_VERSION
+                ):
                     raise DatabaseMigrationError(
-                        "La copie migrée ne passe pas le contrôle d’intégrité SQLite."
+                        "La copie migrée ne passe pas les contrôles d’intégrité et de version."
                     )
             finally:
                 connection.close()
@@ -168,17 +173,11 @@ class DatabaseMigrator:
                     pass
 
     def _install_with_sqlite_backup(self, temporary_path: Path) -> None:
-        """Promote la copie avec SQLite si Windows interdit le remplacement."""
+        """Promote la copie vérifiée si Windows interdit le remplacement du fichier."""
         source = sqlite3.connect(temporary_path, timeout=10)
         destination = sqlite3.connect(self.database_path, timeout=10)
         try:
             source.backup(destination)
-            integrity = destination.execute("PRAGMA integrity_check").fetchone()
-            version = int(destination.execute("PRAGMA user_version").fetchone()[0])
-            if integrity is None or integrity[0] != "ok" or version != _CURRENT_SCHEMA_VERSION:
-                raise DatabaseMigrationError(
-                    "La base installée ne passe pas les contrôles de migration."
-                )
         finally:
             destination.close()
             source.close()
