@@ -9,7 +9,20 @@ namespace BrumeOSStudio.Desktop.Services;
 public sealed class LocalBackendHost : IDisposable
 {
     private readonly HttpClient _probe = new() { Timeout = TimeSpan.FromMilliseconds(800) };
+    private readonly Func<ProcessStartInfo, Process?> _processStarter;
+    private readonly Func<Uri, CancellationToken, Task<bool>>? _healthProbe;
     private Process? _ownedProcess;
+
+    public LocalBackendHost() : this(static startInfo => Process.Start(startInfo)) { }
+
+    public LocalBackendHost(
+        Func<ProcessStartInfo, Process?> processStarter,
+        Func<Uri, CancellationToken, Task<bool>>? healthProbe = null)
+    {
+        ArgumentNullException.ThrowIfNull(processStarter);
+        _processStarter = processStarter;
+        _healthProbe = healthProbe;
+    }
 
     public async Task<Uri> StartOrReuseAsync(CancellationToken cancellationToken = default)
     {
@@ -27,34 +40,47 @@ public sealed class LocalBackendHost : IDisposable
         var info = CreateStartInfo("python", repositoryRoot, port, dataDirectory);
         try
         {
-            _ownedProcess = Process.Start(info);
+            _ownedProcess = _processStarter(info);
         }
         catch (System.ComponentModel.Win32Exception)
         {
             info = CreateStartInfo("py", repositoryRoot, port, dataDirectory);
             info.ArgumentList.Insert(0, "-3.11");
-            _ownedProcess = Process.Start(info);
+            _ownedProcess = _processStarter(info);
         }
         if (_ownedProcess is null)
             throw new InvalidOperationException("Le service local Python n’a pas pu démarrer.");
 
         var endpoint = new Uri($"http://127.0.0.1:{port}/");
         var deadline = DateTime.UtcNow.AddSeconds(12);
-        while (DateTime.UtcNow < deadline)
+        var ready = false;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_ownedProcess.HasExited)
-                throw new InvalidOperationException("Le service local s’est arrêté avant de devenir disponible.");
-            if (await IsHealthyAsync(endpoint, cancellationToken))
-                return endpoint;
-            await Task.Delay(150, cancellationToken);
+            while (DateTime.UtcNow < deadline)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_ownedProcess.HasExited)
+                    throw new InvalidOperationException("Le service local s’est arrêté avant de devenir disponible.");
+                if (await IsHealthyAsync(endpoint, cancellationToken))
+                {
+                    ready = true;
+                    return endpoint;
+                }
+                await Task.Delay(150, cancellationToken);
+            }
+            throw new TimeoutException("Le service local n’a pas répondu dans les 12 secondes.");
         }
-        StopOwnedProcess();
-        throw new TimeoutException("Le service local n’a pas répondu dans les 12 secondes.");
+        finally
+        {
+            if (!ready) StopOwnedProcess();
+        }
     }
 
     private async Task<bool> IsHealthyAsync(Uri address, CancellationToken cancellationToken)
     {
+        if (_healthProbe is not null)
+            return await _healthProbe(address, cancellationToken);
+
         try
         {
             using var response = await _probe.GetAsync(new Uri(address, "api/health"), cancellationToken);

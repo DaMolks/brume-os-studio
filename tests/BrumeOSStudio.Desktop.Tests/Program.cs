@@ -83,7 +83,11 @@ internal static class Program
             (nameof(HermesUsageTrackingTests.ParsesReportedTokenUsageWithoutInventingMissingCounts),
                 HermesUsageTrackingTests.ParsesReportedTokenUsageWithoutInventingMissingCounts),
             (nameof(HermesUsageTrackingTests.RoutesUsageToProjectScopedJournalWithoutPromptsOrProjectIds),
-                () => HermesUsageTrackingTests.RoutesUsageToProjectScopedJournalWithoutPromptsOrProjectIds().GetAwaiter().GetResult())
+                () => HermesUsageTrackingTests.RoutesUsageToProjectScopedJournalWithoutPromptsOrProjectIds().GetAwaiter().GetResult()),
+            (nameof(InternalProcessLifecycleTests.BackendCancellationReapsChildAndRetryPreservesData),
+                () => InternalProcessLifecycleTests.BackendCancellationReapsChildAndRetryPreservesData().GetAwaiter().GetResult()),
+            (nameof(InternalProcessLifecycleTests.HermesTimeoutIsRecoverableWithoutExposingPromptOrLosingData),
+                () => InternalProcessLifecycleTests.HermesTimeoutIsRecoverableWithoutExposingPromptOrLosingData().GetAwaiter().GetResult())
         };
         var failed = 0;
         foreach (var test in tests)
