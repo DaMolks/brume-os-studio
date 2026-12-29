@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from src.database_migrations import DatabaseMigrator
 from src.requirements_api import (
     RequirementsAPI,
     collection_project_id,
@@ -260,6 +261,7 @@ class ProjectStore:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.backup_manager = backup_manager or SQLiteBackupManager(self.database_path)
         with self.backup_manager.write_guard():
+            DatabaseMigrator(self.database_path).migrate()
             self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
