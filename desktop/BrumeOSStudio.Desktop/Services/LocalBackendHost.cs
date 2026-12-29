@@ -11,7 +11,12 @@ public sealed class LocalBackendHost : IDisposable
     private readonly HttpClient _probe = new() { Timeout = TimeSpan.FromMilliseconds(800) };
     private readonly Func<ProcessStartInfo, Process?> _processStarter;
     private readonly Func<Uri, CancellationToken, Task<bool>>? _healthProbe;
+    private readonly object _lifecycleLock = new();
+    private readonly SemaphoreSlim _startLock = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
     private Process? _ownedProcess;
+    private Uri? _ownedEndpoint;
+    private bool _disposed;
 
     public LocalBackendHost() : this(static startInfo => Process.Start(startInfo)) { }
 
@@ -26,53 +31,124 @@ public sealed class LocalBackendHost : IDisposable
 
     public async Task<Uri> StartOrReuseAsync(CancellationToken cancellationToken = default)
     {
-        var existing = new Uri("http://127.0.0.1:8765/");
-        var storage = Environment.GetEnvironmentVariable("BRUME_OS_DATA_DIR");
-        if (string.IsNullOrWhiteSpace(storage) && await IsHealthyAsync(existing, cancellationToken))
-            return existing;
-
-        var repositoryRoot = FindRepositoryRoot();
-        var port = FindFreePort();
-        var dataDirectory = !string.IsNullOrWhiteSpace(storage) ? storage : Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrumeOSStudio");
-        Directory.CreateDirectory(dataDirectory);
-
-        var info = CreateStartInfo("python", repositoryRoot, port, dataDirectory);
-        try
+        CancellationTokenSource startupCancellation;
+        lock (_lifecycleLock)
         {
-            _ownedProcess = _processStarter(info);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            startupCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken, _shutdown.Token);
         }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            info = CreateStartInfo("py", repositoryRoot, port, dataDirectory);
-            info.ArgumentList.Insert(0, "-3.11");
-            _ownedProcess = _processStarter(info);
-        }
-        if (_ownedProcess is null)
-            throw new InvalidOperationException("Le service local Python n’a pas pu démarrer.");
 
-        var endpoint = new Uri($"http://127.0.0.1:{port}/");
-        var deadline = DateTime.UtcNow.AddSeconds(12);
-        var ready = false;
-        try
+        using (startupCancellation)
         {
-            while (DateTime.UtcNow < deadline)
+            var startupToken = startupCancellation.Token;
+            await _startLock.WaitAsync(startupToken);
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (_ownedProcess.HasExited)
-                    throw new InvalidOperationException("Le service local s’est arrêté avant de devenir disponible.");
-                if (await IsHealthyAsync(endpoint, cancellationToken))
+                startupToken.ThrowIfCancellationRequested();
+                lock (_lifecycleLock)
                 {
-                    ready = true;
-                    return endpoint;
+                    if (_disposed)
+                        throw new OperationCanceledException(startupToken);
+                    if (_ownedProcess is { } ownedProcess)
+                    {
+                        if (!ownedProcess.HasExited && _ownedEndpoint is not null)
+                            return _ownedEndpoint;
+
+                        _ownedProcess = null;
+                        _ownedEndpoint = null;
+                        StopProcess(ownedProcess);
+                    }
                 }
-                await Task.Delay(150, cancellationToken);
+
+                var existing = new Uri("http://127.0.0.1:8765/");
+                var storage = Environment.GetEnvironmentVariable("BRUME_OS_DATA_DIR");
+                if (string.IsNullOrWhiteSpace(storage) && await IsHealthyAsync(existing, startupToken))
+                {
+                    startupToken.ThrowIfCancellationRequested();
+                    return existing;
+                }
+                startupToken.ThrowIfCancellationRequested();
+
+                var repositoryRoot = FindRepositoryRoot();
+                var port = FindFreePort();
+                var dataDirectory = !string.IsNullOrWhiteSpace(storage) ? storage : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrumeOSStudio");
+                Directory.CreateDirectory(dataDirectory);
+
+                var endpoint = new Uri($"http://127.0.0.1:{port}/");
+                var child = StartOwnedProcess(repositoryRoot, port, dataDirectory, endpoint, startupToken);
+                var deadline = DateTime.UtcNow.AddSeconds(12);
+                var ready = false;
+                try
+                {
+                    while (DateTime.UtcNow < deadline)
+                    {
+                        startupToken.ThrowIfCancellationRequested();
+                        EnsureOwnedProcessRunning(child, startupToken);
+                        if (await IsHealthyAsync(endpoint, startupToken))
+                        {
+                            startupToken.ThrowIfCancellationRequested();
+                            EnsureOwnedProcessRunning(child, startupToken);
+                            ready = true;
+                            return endpoint;
+                        }
+                        await Task.Delay(150, startupToken);
+                    }
+                    throw new TimeoutException("Le service local n’a pas répondu dans les 12 secondes.");
+                }
+                finally
+                {
+                    if (!ready) StopOwnedProcess(child);
+                }
             }
-            throw new TimeoutException("Le service local n’a pas répondu dans les 12 secondes.");
+            finally
+            {
+                _startLock.Release();
+            }
         }
-        finally
+    }
+
+    private Process StartOwnedProcess(
+        string repositoryRoot, int port, string dataDirectory, Uri endpoint, CancellationToken cancellationToken)
+    {
+        lock (_lifecycleLock)
         {
-            if (!ready) StopOwnedProcess();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_disposed)
+                throw new OperationCanceledException(cancellationToken);
+
+            var info = CreateStartInfo("python", repositoryRoot, port, dataDirectory);
+            Process? process;
+            try
+            {
+                process = _processStarter(info);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                info = CreateStartInfo("py", repositoryRoot, port, dataDirectory);
+                info.ArgumentList.Insert(0, "-3.11");
+                process = _processStarter(info);
+            }
+
+            if (process is null)
+                throw new InvalidOperationException("Le service local Python n’a pas pu démarrer.");
+
+            _ownedProcess = process;
+            _ownedEndpoint = endpoint;
+            return process;
+        }
+    }
+
+    private void EnsureOwnedProcessRunning(Process process, CancellationToken cancellationToken)
+    {
+        lock (_lifecycleLock)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_disposed || !ReferenceEquals(_ownedProcess, process))
+                throw new OperationCanceledException(cancellationToken);
+            if (process.HasExited)
+                throw new InvalidOperationException("Le service local s’est arrêté avant de devenir disponible.");
         }
     }
 
@@ -136,15 +212,25 @@ public sealed class LocalBackendHost : IDisposable
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private void StopOwnedProcess()
+    private void StopOwnedProcess(Process process)
     {
-        if (_ownedProcess is null)
-            return;
+        lock (_lifecycleLock)
+        {
+            if (!ReferenceEquals(_ownedProcess, process))
+                return;
+            _ownedProcess = null;
+            _ownedEndpoint = null;
+            StopProcess(process);
+        }
+    }
+
+    private static void StopProcess(Process process)
+    {
         try
         {
-            if (!_ownedProcess.HasExited)
-                _ownedProcess.Kill(entireProcessTree: true);
-            _ownedProcess.WaitForExit(3000);
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+            process.WaitForExit(3000);
         }
         catch (InvalidOperationException)
         {
@@ -156,14 +242,33 @@ public sealed class LocalBackendHost : IDisposable
         }
         finally
         {
-            _ownedProcess.Dispose();
-            _ownedProcess = null;
+            process.Dispose();
         }
     }
 
     public void Dispose()
     {
-        StopOwnedProcess();
-        _probe.Dispose();
+        Process? process;
+        lock (_lifecycleLock)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            process = _ownedProcess;
+            _ownedProcess = null;
+            _ownedEndpoint = null;
+        }
+
+        try
+        {
+            _shutdown.Cancel();
+        }
+        finally
+        {
+            if (process is not null)
+                StopProcess(process);
+            _probe.Dispose();
+            _shutdown.Dispose();
+        }
     }
 }
