@@ -232,7 +232,8 @@ class ProjectExportTests(unittest.TestCase):
                     reopened_planning.list_task_events(self.plan["id"], "preparer"),
                     self.saved_events,
                 )
-                with sqlite3.connect(exported_database) as connection:
+                from contextlib import closing
+                with closing(sqlite3.connect(exported_database)) as connection:
                     self.assertEqual(
                         connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0],
                         1,
