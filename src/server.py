@@ -7,6 +7,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 import uuid
 from datetime import datetime, timezone
@@ -30,6 +31,93 @@ ANSWER_KINDS = {"decision", "proposal", "hypothesis", "question"}
 STEP_COUNT = 8
 FRAMING_ROUTE = re.compile(r"/api/projects/([^/]+)/framing")
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
+
+
+class SQLiteBackupError(RuntimeError):
+    """Une sauvegarde préalable a échoué; l’écriture doit rester bloquée."""
+
+
+class SQLiteBackupManager:
+    """Crée des copies SQLite locales cohérentes avant les écritures."""
+
+    def __init__(self, database_path: str | Path, keep: int = 5):
+        if type(keep) is not int or keep < 1:
+            raise ValueError("La rotation doit conserver au moins une sauvegarde.")
+        self.database_path = Path(database_path)
+        self.backup_directory = self.database_path.parent / f"{self.database_path.name}.backups"
+        self.keep = keep
+        self._lock = threading.RLock()
+
+    @contextmanager
+    def write_guard(self):
+        """Protège le couple sauvegarde/écriture contre les courses locales."""
+        with self._lock:
+            self.create_backup()
+            yield
+
+    def list_backups(self) -> list[Path]:
+        if not self.backup_directory.is_dir():
+            return []
+        return self._all_backups()[-self.keep:]
+
+    def _all_backups(self) -> list[Path]:
+        backups = self.backup_directory.glob(f"{self.database_path.name}.*.backup")
+        return sorted(backups, key=lambda path: (path.stat().st_mtime_ns, path.name))
+
+    def create_backup(self) -> Path | None:
+        """Valide une copie temporaire avant son installation et sa rotation."""
+        with self._lock:
+            if not self.database_path.is_file() or self.database_path.stat().st_size == 0:
+                return None
+
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+            backup_path = self.backup_directory / (
+                f"{self.database_path.name}.{timestamp}.{uuid.uuid4().hex}.backup"
+            )
+            temporary_path = self.backup_directory / f".{backup_path.name}.tmp"
+            source = None
+            destination = None
+            try:
+                self.backup_directory.mkdir(parents=True, exist_ok=True)
+                source = sqlite3.connect(self.database_path, timeout=10)
+                destination = sqlite3.connect(temporary_path, timeout=10)
+                source.backup(destination)
+                integrity = destination.execute("PRAGMA integrity_check").fetchone()
+                if integrity is None or integrity[0] != "ok":
+                    raise SQLiteBackupError("La copie SQLite ne passe pas le contrôle d’intégrité.")
+                destination.commit()
+                destination.close()
+                destination = None
+                source.close()
+                source = None
+                os.replace(temporary_path, backup_path)
+                self._rotate()
+                return backup_path
+            except SQLiteBackupError:
+                raise
+            except Exception as error:
+                raise SQLiteBackupError(
+                    "Sauvegarde de sécurité impossible ; écriture refusée."
+                ) from error
+            finally:
+                for connection in (destination, source):
+                    if connection is not None:
+                        try:
+                            connection.close()
+                        except Exception:
+                            pass
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    def _rotate(self) -> None:
+        backups = self._all_backups()
+        for stale_backup in backups[:-self.keep]:
+            try:
+                stale_backup.unlink()
+            except OSError:
+                continue
 
 
 def _text(value: object) -> str:
@@ -162,10 +250,17 @@ def _framing_data(payload: object) -> dict:
 class ProjectStore:
     """Small SQLite store; callers choose the path to keep state out of Git."""
 
-    def __init__(self, database_path: str | Path):
+    def __init__(
+        self,
+        database_path: str | Path,
+        *,
+        backup_manager: SQLiteBackupManager | None = None,
+    ):
         self.database_path = Path(database_path)
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        self._initialize()
+        self.backup_manager = backup_manager or SQLiteBackupManager(self.database_path)
+        with self.backup_manager.write_guard():
+            self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
@@ -228,23 +323,24 @@ class ProjectStore:
             project = validate_project(payload)
         project_id = uuid.uuid4().hex[:12]
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        with self._session() as connection:
-            connection.execute(
-                """INSERT INTO projects (
-                    id, name, mission, base_distribution, cpu_targets_json,
-                    boot_modes_json, requirements_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    project_id,
-                    project["name"],
-                    project["mission"],
-                    project["base_distribution"],
-                    json.dumps(project["cpu_targets"], ensure_ascii=False),
-                    json.dumps(project["boot_modes"], ensure_ascii=False),
-                    json.dumps(project["requirements"], ensure_ascii=False),
-                    created_at,
-                ),
-            )
+        with self.backup_manager.write_guard():
+            with self._session() as connection:
+                connection.execute(
+                    """INSERT INTO projects (
+                        id, name, mission, base_distribution, cpu_targets_json,
+                        boot_modes_json, requirements_json, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        project_id,
+                        project["name"],
+                        project["mission"],
+                        project["base_distribution"],
+                        json.dumps(project["cpu_targets"], ensure_ascii=False),
+                        json.dumps(project["boot_modes"], ensure_ascii=False),
+                        json.dumps(project["requirements"], ensure_ascii=False),
+                        created_at,
+                    ),
+                )
         return {"id": project_id, **project, "created_at": created_at}
 
     def list_projects(self) -> list[dict]:
@@ -285,30 +381,131 @@ class ProjectStore:
         revision = payload["revision"]
         step = payload["step"]
         validated_at = datetime.now(timezone.utc).isoformat() if payload.get("validate") else None
-        with self._session() as connection:
-            # Vérification de version et écriture atomiques, même avec deux onglets.
-            connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                """SELECT f.revision, f.validated_at FROM projects p
-                   LEFT JOIN framing f ON f.project_id = p.id WHERE p.id = ?""", (project_id,)
-            ).fetchone()
-            if not row:
-                return None
-            if row["validated_at"] or (row["revision"] or 0) != revision:
-                raise FramingConflict("Cadrage déjà validé ou modifié ailleurs. Copie tes changements avant de recharger.")
-            connection.execute(
-                """INSERT INTO framing (project_id, revision, step, data_json, validated_at)
-                   VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET
-                   revision=excluded.revision, step=excluded.step, data_json=excluded.data_json,
-                   validated_at=excluded.validated_at""",
-                (project_id, revision + 1, step, json.dumps(data), validated_at),
-            )
-            if validated_at:
+        with self.backup_manager.write_guard():
+            with self._session() as connection:
+                # Vérification de version et écriture atomiques, même avec deux onglets.
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    """SELECT f.revision, f.validated_at FROM projects p
+                       LEFT JOIN framing f ON f.project_id = p.id WHERE p.id = ?""", (project_id,)
+                ).fetchone()
+                if not row:
+                    return None
+                if row["validated_at"] or (row["revision"] or 0) != revision:
+                    raise FramingConflict("Cadrage déjà validé ou modifié ailleurs. Copie tes changements avant de recharger.")
                 connection.execute(
-                    "UPDATE projects SET boot_modes_json = ?, requirements_json = ? WHERE id = ?",
-                    (json.dumps(data["boot_modes"]), json.dumps(data["requirements"]), project_id),
+                    """INSERT INTO framing (project_id, revision, step, data_json, validated_at)
+                       VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET
+                       revision=excluded.revision, step=excluded.step, data_json=excluded.data_json,
+                       validated_at=excluded.validated_at""",
+                    (project_id, revision + 1, step, json.dumps(data), validated_at),
                 )
+                if validated_at:
+                    connection.execute(
+                        "UPDATE projects SET boot_modes_json = ?, requirements_json = ? WHERE id = ?",
+                        (json.dumps(data["boot_modes"]), json.dumps(data["requirements"]), project_id),
+                    )
         return {**data, "revision": revision + 1, "step": step, "validated_at": validated_at}
+
+
+class BackupRequirementsStore(RequirementsStore):
+    """Applique la même sauvegarde préalable aux écritures d’exigences du serveur."""
+
+    def __init__(self, database_path: str | Path, backup_manager: SQLiteBackupManager):
+        self.backup_manager = backup_manager
+        with self.backup_manager.write_guard():
+            super().__init__(database_path)
+
+    def create_requirement(self, project_id: str, payload: object) -> dict:
+        with self.backup_manager.write_guard():
+            return super().create_requirement(project_id, payload)
+
+    def update_requirement(
+        self,
+        project_id: str,
+        requirement_id: str,
+        payload: object,
+        *,
+        expected_revision: int,
+        change_note: str | None = None,
+    ) -> dict:
+        with self.backup_manager.write_guard():
+            return super().update_requirement(
+                project_id,
+                requirement_id,
+                payload,
+                expected_revision=expected_revision,
+                change_note=change_note,
+            )
+
+    def delete_requirement(
+        self,
+        project_id: str,
+        requirement_id: str,
+        *,
+        expected_revision: int,
+        change_note: str | None = None,
+    ) -> dict:
+        with self.backup_manager.write_guard():
+            return super().delete_requirement(
+                project_id,
+                requirement_id,
+                expected_revision=expected_revision,
+                change_note=change_note,
+            )
+
+    def validate_requirement(
+        self,
+        project_id: str,
+        requirement_id: str,
+        *,
+        expected_revision: int,
+        change_note: str | None = None,
+    ) -> dict:
+        with self.backup_manager.write_guard():
+            return super().validate_requirement(
+                project_id,
+                requirement_id,
+                expected_revision=expected_revision,
+                change_note=change_note,
+            )
+
+    def reopen_requirement(
+        self,
+        project_id: str,
+        requirement_id: str,
+        *,
+        expected_revision: int,
+        change_note: str | None = None,
+    ) -> dict:
+        with self.backup_manager.write_guard():
+            return super().reopen_requirement(
+                project_id,
+                requirement_id,
+                expected_revision=expected_revision,
+                change_note=change_note,
+            )
+
+    def add_relation(
+        self,
+        project_id: str,
+        source_requirement_id: str,
+        target_requirement_id: str,
+        relation_type: str,
+    ) -> dict:
+        with self.backup_manager.write_guard():
+            return super().add_relation(
+                project_id,
+                source_requirement_id,
+                target_requirement_id,
+                relation_type,
+            )
+
+
+def _create_stores(database_path: str | Path) -> tuple[ProjectStore, RequirementsAPI]:
+    store = ProjectStore(database_path)
+    requirements_store = BackupRequirementsStore(database_path, store.backup_manager)
+    return store, RequirementsAPI(requirements_store)
 
 
 class BrumeRequestHandler(BaseHTTPRequestHandler):
@@ -410,6 +607,8 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
     def _send_requirements_result(self, operation, success_status: int = 200) -> None:
         try:
             result = operation()
+        except SQLiteBackupError as error:
+            self._send_json(503, {"error": str(error)})
         except RequirementConflict as error:
             self._send_json(409, {"error": str(error)})
         except LookupError as error:
@@ -495,6 +694,9 @@ class BrumeRequestHandler(BaseHTTPRequestHandler):
         except FramingConflict as error:
             self._send_json(409, {"error": str(error)})
             return
+        except SQLiteBackupError as error:
+            self._send_json(503, {"error": str(error)})
+            return
         except (UnicodeDecodeError, json.JSONDecodeError):
             self._send_json(400, {"error": "Le JSON envoyé est invalide."})
             return
@@ -541,10 +743,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, database_path: str 
             data_dir = Path(local_app_data) / "BrumeOSStudio" if local_app_data else Path.home() / ".brume-os-studio"
         database_path = data_dir / "state.sqlite3"
     server = ThreadingHTTPServer((host, port), BrumeRequestHandler)
-    server.store = ProjectStore(database_path)  # type: ignore[attr-defined]
-    server.requirements_api = RequirementsAPI(  # type: ignore[attr-defined]
-        RequirementsStore(database_path)
-    )
+    server.store, server.requirements_api = _create_stores(database_path)  # type: ignore[attr-defined]
     return server
 
 
