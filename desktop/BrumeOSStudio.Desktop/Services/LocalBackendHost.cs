@@ -11,6 +11,7 @@ public sealed class LocalBackendHost : IDisposable
     private readonly HttpClient _probe = new() { Timeout = TimeSpan.FromMilliseconds(800) };
     private readonly Func<ProcessStartInfo, Process?> _processStarter;
     private readonly Func<Uri, CancellationToken, Task<bool>>? _healthProbe;
+    private readonly RuntimePrerequisiteChecker? _prerequisiteChecker;
     private readonly object _lifecycleLock = new();
     private readonly SemaphoreSlim _startLock = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
@@ -18,15 +19,18 @@ public sealed class LocalBackendHost : IDisposable
     private Uri? _ownedEndpoint;
     private bool _disposed;
 
-    public LocalBackendHost() : this(static startInfo => Process.Start(startInfo)) { }
+    public LocalBackendHost()
+        : this(static startInfo => Process.Start(startInfo), null, new RuntimePrerequisiteChecker()) { }
 
     public LocalBackendHost(
         Func<ProcessStartInfo, Process?> processStarter,
-        Func<Uri, CancellationToken, Task<bool>>? healthProbe = null)
+        Func<Uri, CancellationToken, Task<bool>>? healthProbe = null,
+        RuntimePrerequisiteChecker? prerequisiteChecker = null)
     {
         ArgumentNullException.ThrowIfNull(processStarter);
         _processStarter = processStarter;
         _healthProbe = healthProbe;
+        _prerequisiteChecker = prerequisiteChecker;
     }
 
     public async Task<Uri> StartOrReuseAsync(CancellationToken cancellationToken = default)
@@ -61,6 +65,10 @@ public sealed class LocalBackendHost : IDisposable
                     }
                 }
 
+                var python = _prerequisiteChecker is null
+                    ? new PythonRuntimeSelection("python", Array.Empty<string>())
+                    : await _prerequisiteChecker.CheckAsync(startupToken);
+
                 var existing = new Uri("http://127.0.0.1:8765/");
                 var storage = Environment.GetEnvironmentVariable("BRUME_OS_DATA_DIR");
                 if (string.IsNullOrWhiteSpace(storage) && await IsHealthyAsync(existing, startupToken))
@@ -77,7 +85,8 @@ public sealed class LocalBackendHost : IDisposable
                 Directory.CreateDirectory(dataDirectory);
 
                 var endpoint = new Uri($"http://127.0.0.1:{port}/");
-                var child = StartOwnedProcess(repositoryRoot, port, dataDirectory, endpoint, startupToken);
+                var child = StartOwnedProcess(
+                    repositoryRoot, port, dataDirectory, endpoint, python, startupToken);
                 var deadline = DateTime.UtcNow.AddSeconds(12);
                 var ready = false;
                 try
@@ -110,7 +119,12 @@ public sealed class LocalBackendHost : IDisposable
     }
 
     private Process StartOwnedProcess(
-        string repositoryRoot, int port, string dataDirectory, Uri endpoint, CancellationToken cancellationToken)
+        string repositoryRoot,
+        int port,
+        string dataDirectory,
+        Uri endpoint,
+        PythonRuntimeSelection python,
+        CancellationToken cancellationToken)
     {
         lock (_lifecycleLock)
         {
@@ -118,7 +132,7 @@ public sealed class LocalBackendHost : IDisposable
             if (_disposed)
                 throw new OperationCanceledException(cancellationToken);
 
-            var info = CreateStartInfo("python", repositoryRoot, port, dataDirectory);
+            var info = CreateStartInfo(python, repositoryRoot, port, dataDirectory);
             Process? process;
             try
             {
@@ -126,9 +140,8 @@ public sealed class LocalBackendHost : IDisposable
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                info = CreateStartInfo("py", repositoryRoot, port, dataDirectory);
-                info.ArgumentList.Insert(0, "-3.11");
-                process = _processStarter(info);
+                throw new InvalidOperationException(
+                    "L’interpréteur Python détecté n’a pas pu être lancé. Vérifie Python 3.11 ou ultérieur, puis relance.");
             }
 
             if (process is null)
@@ -172,15 +185,18 @@ public sealed class LocalBackendHost : IDisposable
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(string executable, string repositoryRoot, int port, string dataDirectory)
+    private static ProcessStartInfo CreateStartInfo(
+        PythonRuntimeSelection python, string repositoryRoot, int port, string dataDirectory)
     {
         var info = new ProcessStartInfo
         {
-            FileName = executable,
+            FileName = python.Executable,
             WorkingDirectory = repositoryRoot,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        foreach (var argument in python.PrefixArguments)
+            info.ArgumentList.Add(argument);
         info.ArgumentList.Add("-m");
         info.ArgumentList.Add("src.server");
         info.Environment["BRUME_OS_PORT"] = port.ToString();
